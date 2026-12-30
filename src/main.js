@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 import { LEVELS } from './levels.js';
 import { createTextureBundle } from './textures.js';
-import { VehiclePhysics, evaluateParking } from './physics.js?v=5';
+import { VehiclePhysics, evaluateParking } from './physics.js?v=6';
 import { buildLevelScene } from './scene.js';
 import { CockpitRig, getCameraLabel } from './cockpit.js';
 import { MirrorAndBackupSystem } from './mirrors.js';
 import { RadarOverlay } from './radar.js';
 import { SoundEngine } from './audio.js';
-import { InputController } from './controls.js?v=5';
-import { HudManager, saveProgress } from './hud.js?v=5';
-import { AutoParkDemo } from './autopilot.js?v=5';
+import { InputController } from './controls.js?v=6';
+import { HudManager, saveProgress } from './hud.js?v=6';
+import { AutoParkDemo } from './autopilot.js?v=6';
 
 class GameApp {
   constructor() {

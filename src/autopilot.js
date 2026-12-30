@@ -27,30 +27,37 @@ function arcPts(cx, cz, r, startAng, endAng, step = 0.28) {
 // Each segment uses real vehicle gears, turn signals, pre-steering, and closed-loop Pure Pursuit.
 function buildLevelPlan(levelId) {
   switch (levelId) {
-    // Level 1: Plaza Forward Bay (spawn -5.2, 1.5, -PI/2 -> target rear axle 0, -4.12, heading 0)
+    // Level 1: Plaza Bay A-04 — Reverse Parking Demo (spawn -5.2, 1.5, -PI/2 -> target rear axle 0, -6.88, heading PI)
     case 1:
       return [
         {
           gear: 'D',
           signal: 'left',
-          maxSpeed: 1.65,
-          lookahead: 1.7,
-          stopTol: 0.22,
-          caption: '1/2 沿通道前行並打左燈，預備左轉入位',
-          pts: [
-            ...linePts(-5.2, 1.5, -4.2, 1.5),
-            // 90° left arc around (-4.2, -2.7), radius 4.2 -> ends at (0, -2.7) heading 0
-            ...arcPts(-4.2, -2.7, 4.2, Math.PI / 2, 0),
-          ],
+          maxSpeed: 1.75,
+          lookahead: 1.8,
+          stopTol: 0.18,
+          caption: '1/3 先打左燈駛過 A-04 車位，預留倒泊弧度',
+          pts: linePts(-5.2, 1.5, 4.3, 1.5),
         },
         {
-          gear: 'D',
+          gear: 'R',
+          signal: 'left',
+          maxSpeed: 1.05,
+          lookahead: 1.65,
+          stopTol: 0.18,
+          preSteer: true,
+          caption: '2/3 入 R 波先扭左軚，睇左右倒鏡順弧倒車入位',
+          // 90° reverse arc around (4.3, -2.8), R = 4.3 -> ends at (0, -2.8) heading PI
+          pts: arcPts(4.3, -2.8, 4.3, Math.PI / 2, Math.PI),
+        },
+        {
+          gear: 'R',
           signal: 'off',
-          maxSpeed: 1.1,
+          maxSpeed: 0.85,
           lookahead: 1.5,
           stopTol: 0.14,
-          caption: '2/2 回直軚盤慢慢駛正入位，停定轉 P 波',
-          pts: linePts(0, -2.7, 0, -4.12),
+          caption: '3/3 車身平直後回直軚盤，直線退正入 A-04 轉 P 波',
+          pts: linePts(0, -2.8, 0, -6.88),
         },
       ];
 
@@ -117,30 +124,33 @@ function buildLevelPlan(levelId) {
         },
       ];
 
-    // Level 4: Parallel Left Curb (spawn -0.25, -10.4, theta 0 -> target rear axle -2.82, -4.62, heading 0)
+    // Level 4: Parallel Left Curb (spawn -0.25, -10.4, theta 0 -> target rear axle -2.82, -4.68, heading 0)
     case 4:
       return [
         {
           gear: 'R',
           signal: 'left',
-          maxSpeed: 0.9,
-          lookahead: 1.55,
-          stopTol: 0.18,
+          maxSpeed: 0.88,
+          lookahead: 1.45,
+          stopTol: 0.16,
           preSteer: true,
-          caption: '1/3 入 R 波扭左軚，將車尾斜退入路邊空位',
-          // First half of symmetric S-curve: center (-4.45, -10.4), R = 4.2, angle 0 -> +0.803 rad (46°)
-          pts: arcPts(-4.45, -10.4, 4.2, 0, 0.803),
+          caption: '1/3 入 R 波先微退避開前車尾，再扭左軚斜退入位',
+          // Back straight 0.85m to clear lead car corner, then first half of S-curve (R = 3.9, 47.9°)
+          pts: [
+            ...linePts(-0.25, -10.4, -0.25, -9.55),
+            ...arcPts(-4.15, -9.55, 3.9, 0, 0.836),
+          ],
         },
         {
           gear: 'R',
           signal: 'right',
-          maxSpeed: 0.85,
-          lookahead: 1.55,
+          maxSpeed: 0.82,
+          lookahead: 1.45,
           stopTol: 0.16,
           preSteer: true,
           caption: '2/3 反手扭右軚收車頭，令車身與路邊平行',
-          // Second half of S-curve: center (1.38, -4.35), R = 4.2, angle PI + 0.803 -> PI
-          pts: arcPts(1.38, -4.35, 4.2, Math.PI + 0.803, Math.PI),
+          // Second half of S-curve: center (1.08, -3.76), R = 3.9, angle PI + 0.836 -> PI
+          pts: arcPts(1.08, -3.76, 3.9, Math.PI + 0.836, Math.PI),
         },
         {
           gear: 'D',
@@ -148,8 +158,8 @@ function buildLevelPlan(levelId) {
           maxSpeed: 0.75,
           lookahead: 1.4,
           stopTol: 0.12,
-          caption: '3/3 入 D 波輕輕向前調正位置，轉 P 波完成',
-          pts: linePts(-2.82, -4.35, -2.82, -4.68),
+          caption: '3/3 入 D 波輕輕向前置中調正，轉 P 波完成',
+          pts: linePts(-2.82, -3.76, -2.82, -4.68),
         },
       ];
 
