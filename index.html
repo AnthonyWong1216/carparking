@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>ApexPark — First-Person Cockpit Parking Simulator</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="app">
+      <!-- 3D WebGL Viewport -->
+      <div id="viewport" aria-label="3D parking simulator cockpit view"></div>
+
+      <!-- Subtle collision damage flash -->
+      <div id="hit-flash" class="hit-flash" aria-hidden="true"></div>
+
+      <!-- Live In-Game HUD -->
+      <div id="hud" class="hud hidden">
+        <!-- Top Status Bar -->
+        <header class="hud-top">
+          <div class="hud-group">
+            <button id="btn-menu" class="chip-btn" title="Level Select">☰ Levels</button>
+            <div class="level-badge">
+              <span id="hud-level-num" class="badge-num">L1</span>
+              <span id="hud-level-name" class="badge-name">Plaza Forward Bay</span>
+            </div>
+            <div class="stat-pill" title="Elapsed Time">
+              <span class="stat-label">TIME</span>
+              <span id="hud-timer" class="stat-val">00:00.0</span>
+            </div>
+            <div class="stat-pill integrity-pill" title="Vehicle Integrity">
+              <span class="stat-label">BODY</span>
+              <div class="integrity-bar"><div id="hud-integrity-fill" class="integrity-fill"></div></div>
+              <span id="hud-integrity-val" class="stat-val">100%</span>
+            </div>
+          </div>
+
+          <div class="hud-group">
+            <button id="btn-drive-side" class="chip-btn active" title="Toggle RHD / LHD (H)">RHD</button>
+            <button id="btn-hardcore" class="chip-btn" title="Toggle Hardcore / Realistic Mode (M)">Radar ON</button>
+            <button id="btn-mute" class="chip-btn" title="Mute / Unmute Audio">🔊</button>
+            <button id="btn-reset" class="chip-btn" title="Restart Level (R)">↺ Reset</button>
+          </div>
+        </header>
+
+        <!-- Toast notifications (shift hints, collision warning, park prompt) -->
+        <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+        <!-- Parking Criteria Checklist (Top-Left below bar) -->
+        <aside class="criteria-card" aria-label="Parking Criteria">
+          <div class="criteria-title">PARK CHECKLIST</div>
+          <ul class="criteria-list">
+            <li id="crit-wheels"><span class="crit-dot"></span> 4 Wheels Inside Bay</li>
+            <li id="crit-angle"><span class="crit-dot"></span> Aligned <span id="crit-angle-val">0°</span></li>
+            <li id="crit-stop"><span class="crit-dot"></span> Stopped</li>
+            <li id="crit-park"><span class="crit-dot"></span> Gear in P</li>
+          </ul>
+          <div id="hud-hint" class="criteria-hint"></div>
+        </aside>
+
+        <!-- Front & Rear ultrasonic color bars -->
+        <div id="sensor-bars" class="sensor-bars">
+          <div class="sensor-row" title="Front Parking Sensors">
+            <span class="s-label">F</span>
+            <span class="s-bar" data-zone="0"></span>
+            <span class="s-bar" data-zone="1"></span>
+            <span class="s-bar" data-zone="2"></span>
+            <span class="s-bar" data-zone="3"></span>
+          </div>
+          <div class="sensor-row" title="Rear Parking Sensors">
+            <span class="s-label">R</span>
+            <span class="s-bar" data-zone="4"></span>
+            <span class="s-bar" data-zone="5"></span>
+            <span class="s-bar" data-zone="6"></span>
+            <span class="s-bar" data-zone="7"></span>
+          </div>
+        </div>
+
+        <!-- Enlarged HUD Backup Cam Popup (shown only in R gear when not Hardcore) -->
+        <div id="backup-popup" class="pip-card backup-popup hidden">
+          <div class="pip-header">
+            <span>REAR CAM</span>
+            <span class="rec-dot">● R</span>
+          </div>
+          <canvas id="hud-backup-canvas" width="256" height="154"></canvas>
+        </div>
+
+        <!-- Toggleable Top-Down PIP Parking Sensor Radar (hidden in Hardcore mode) -->
+        <div id="radar-card" class="pip-card radar-card">
+          <div class="pip-header">
+            <span>RADAR</span>
+            <span id="radar-mode-tag">ASSIST</span>
+          </div>
+          <canvas id="radar-canvas" width="168" height="196"></canvas>
+        </div>
+
+        <!-- Glance / Camera Mode Pills -->
+        <div class="cam-strip" aria-label="Camera and glance controls">
+          <button class="cam-pill" data-cam="glance_left">◀ Left</button>
+          <button class="cam-pill active" data-cam="cockpit">Cockpit</button>
+          <button class="cam-pill" data-cam="glance_right">Right ▶</button>
+          <button class="cam-pill" data-cam="glance_back">Rear</button>
+          <button class="cam-pill" data-cam="hood">Hood</button>
+          <button class="cam-pill sig-btn" id="btn-sig-left" title="Left Indicator (Q)">⇦ Q</button>
+          <button class="cam-pill sig-btn" id="btn-sig-right" title="Right Indicator (E)">E ⇨</button>
+        </div>
+
+        <!-- On-Screen Touch / Mouse Controls -->
+        <div class="controls-dock">
+          <!-- Left: Interactive Steering Wheel -->
+          <div class="wheel-wrap">
+            <div id="touch-wheel" class="touch-wheel" role="slider" aria-label="Steering Wheel" tabindex="0">
+              <div class="wheel-spoke spoke-h"></div>
+              <div class="wheel-spoke spoke-v"></div>
+              <div class="wheel-marker"></div>
+              <div class="wheel-hub">APEX</div>
+            </div>
+            <div class="wheel-caption">DRAG WHEEL · A/D</div>
+          </div>
+
+          <!-- Center: Compact Gear Shifter -->
+          <div class="shifter-wrap">
+            <div class="gear-row" role="group" aria-label="Gear selector">
+              <button class="gear-btn active" data-gear="P">P</button>
+              <button class="gear-btn" data-gear="R">R</button>
+              <button class="gear-btn" data-gear="N">N</button>
+              <button class="gear-btn" data-gear="D">D</button>
+            </div>
+            <div class="wheel-caption">1–4 / SHIFT</div>
+          </div>
+
+          <!-- Right: Handbrake, Brake & Gas Pedals -->
+          <div class="pedals-wrap">
+            <button id="btn-handbrake" class="hb-btn active" aria-pressed="true">HB</button>
+            <button id="pedal-brake" class="pedal brake-pedal" aria-label="Brake pedal">
+              <span>BRAKE</span>
+              <small>S</small>
+            </button>
+            <button id="pedal-gas" class="pedal gas-pedal" aria-label="Accelerator pedal">
+              <span>GAS</span>
+              <small>W</small>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Title / Level Select Screen -->
+      <section id="menu-screen" class="overlay-screen">
+        <div class="menu-shell">
+          <div class="menu-brand">
+            <div class="brand-kicker">FIRST-PERSON COCKPIT SIMULATOR</div>
+            <h1 class="brand-title">Apex<span>Park</span></h1>
+            <p class="brand-sub">
+              Ackermann steering physics, live rearview &amp; wing mirrors, ultrasonic sensors, and Hong Kong narrow lots — straight from the driver's seat.
+            </p>
+          </div>
+
+          <div class="menu-options-row">
+            <label class="toggle-pill">
+              <input type="checkbox" id="menu-rhd-toggle" checked />
+              <span>Right-Hand Drive (RHD)</span>
+            </label>
+            <label class="toggle-pill">
+              <input type="checkbox" id="menu-hardcore-toggle" />
+              <span>Realistic / Hardcore (No Radar)</span>
+            </label>
+          </div>
+
+          <div id="level-grid" class="level-grid"></div>
+
+          <div class="menu-footer-keys">
+            <span><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> Drive</span>
+            <span><kbd>1</kbd>–<kbd>4</kbd> or <kbd>P</kbd> Gear</span>
+            <span><kbd>Space</kbd> Handbrake</span>
+            <span><kbd>Q</kbd>/<kbd>E</kbd> Blinkers</span>
+            <span><kbd>C</kbd> Camera</span>
+            <span><kbd>Z</kbd>/<kbd>X</kbd> Glance</span>
+            <span><kbd>R</kbd> Reset</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Win Modal -->
+      <section id="win-modal" class="overlay-screen modal-dim hidden">
+        <div class="modal-card">
+          <div class="modal-kicker">PARKED PERFECTLY</div>
+          <h2 id="win-title" class="modal-title">Level Complete</h2>
+          <div id="win-stars" class="stars-display" aria-label="Stars earned">★★★</div>
+          <div id="win-hardcore-badge" class="hardcore-badge hidden">★ HARDCORE MODE CLEAR</div>
+          <div class="modal-stats">
+            <div class="m-stat">
+              <span>TIME</span>
+              <strong id="win-time">00:00.0</strong>
+            </div>
+            <div class="m-stat">
+              <span>ANGLE</span>
+              <strong id="win-angle">1.2°</strong>
+            </div>
+            <div class="m-stat">
+              <span>HITS</span>
+              <strong id="win-hits">0</strong>
+            </div>
+            <div class="m-stat">
+              <span>BODY</span>
+              <strong id="win-integrity">100%</strong>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button id="btn-win-next" class="primary-btn">Next Level →</button>
+            <button id="btn-win-retry" class="secondary-btn">Retry</button>
+            <button id="btn-win-menu" class="secondary-btn">Levels</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Totaled / Fail Modal -->
+      <section id="fail-modal" class="overlay-screen modal-dim hidden">
+        <div class="modal-card fail-card">
+          <div class="modal-kicker fail-kicker">VEHICLE DAMAGED</div>
+          <h2 class="modal-title">Too Many Impacts</h2>
+          <p class="modal-desc">Your bumper took too much punishment. Keep it slow with idle creep and watch your mirrors.</p>
+          <div class="modal-actions">
+            <button id="btn-fail-retry" class="primary-btn">↺ Instant Retry</button>
+            <button id="btn-fail-menu" class="secondary-btn">Levels</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

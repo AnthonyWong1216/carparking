@@ -1,0 +1,364 @@
+import * as THREE from 'three';
+import { LEVELS } from './levels.js';
+import { createTextureBundle } from './textures.js';
+import { VehiclePhysics, evaluateParking } from './physics.js';
+import { buildLevelScene } from './scene.js';
+import { CockpitRig, getCameraLabel } from './cockpit.js';
+import { MirrorAndBackupSystem } from './mirrors.js';
+import { RadarOverlay } from './radar.js';
+import { SoundEngine } from './audio.js';
+import { InputController } from './controls.js';
+import { HudManager, saveProgress } from './hud.js';
+
+class GameApp {
+  constructor() {
+    this.viewport = document.getElementById('viewport');
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.06;
+    this.viewport.appendChild(this.renderer.domElement);
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 120);
+
+    this.textures = createTextureBundle();
+    this.vehicle = new VehiclePhysics();
+    this.cockpit = new CockpitRig(this.scene, this.camera);
+    this.mirrors = new MirrorAndBackupSystem(
+      this.renderer,
+      this.scene,
+      this.cockpit,
+      document.getElementById('hud-backup-canvas')
+    );
+    this.radar = new RadarOverlay(document.getElementById('radar-canvas'));
+    this.audio = new SoundEngine();
+    this.hud = new HudManager();
+
+    this.isRHD = true;
+    this.hardcore = false;
+    this.currentLevel = LEVELS[0];
+    this.levelHandles = null;
+    this.phase = 'menu'; // 'menu' | 'playing' | 'won' | 'failed'
+    this.elapsedSec = 0;
+    this.timerStarted = false;
+    this._parkHintShown = false;
+
+    this.controls = new InputController({
+      onUserGesture: () => this.audio.unlock(),
+      onGear: (g) => this.shiftGear(g),
+      onQuickToggleDR: () => {
+        if (this.phase !== 'playing') return;
+        this.shiftGear(this.vehicle.gear === 'R' ? 'D' : 'R');
+      },
+      onToggleHandbrake: () => {
+        if (this.phase !== 'playing') return;
+        this.vehicle.handbrake = !this.vehicle.handbrake;
+        this.audio.playGearShift();
+        this.hud.showToast(this.vehicle.handbrake ? 'Handbrake ON' : 'Handbrake Released', 1100);
+      },
+      onSignal: (dir) => {
+        this.vehicle.signal = this.vehicle.signal === dir ? 'off' : dir;
+        this.vehicle._signalTurnAccum = 0;
+      },
+      onCycleCamera: () => {
+        const mode = this.cockpit.cycleCameraMode();
+        this.hud.showToast(`View: ${getCameraLabel(mode)}`, 1100);
+      },
+      onSetCamera: (mode) => {
+        this.cockpit.setCameraMode(mode);
+        this.hud.showToast(`View: ${getCameraLabel(mode)}`, 900);
+      },
+      onFreeGlance: (dyaw, dpitch) => {
+        this.cockpit.addFreeGlance(dyaw, dpitch);
+      },
+      onResetGlance: () => {
+        this.cockpit.resetFreeGlance();
+      },
+      onToggleDriveSide: () => this.setDriveSide(!this.isRHD),
+      onToggleHardcore: () => this.setHardcore(!this.hardcore),
+      onReset: () => {
+        if (this.phase !== 'menu') this.startLevel(this.currentLevel.id);
+      },
+    });
+
+    this._bindButtons();
+    window.addEventListener('resize', () => this._onResize());
+
+    // Build Level 1 as live animated cockpit background behind the menu
+    this.loadLevel(1);
+    this.hud.renderLevelGrid((id) => this.startLevel(id));
+    this.hud.updateModes({ isRHD: this.isRHD, hardcore: this.hardcore, muted: this.audio.muted });
+    this.hud.showMenu();
+
+    // Non-intrusive inspection/debug handle
+    window.__parkSim = {
+      getState: () => ({
+        phase: this.phase,
+        levelId: this.currentLevel.id,
+        x: this.vehicle.x,
+        z: this.vehicle.z,
+        theta: this.vehicle.theta,
+        speed: this.vehicle.speed,
+        steerAngle: this.vehicle.steerAngle,
+        gear: this.vehicle.gear,
+        handbrake: this.vehicle.handbrake,
+        integrity: this.vehicle.integrity,
+        collisions: this.vehicle.collisions,
+        isRHD: this.isRHD,
+        hardcore: this.hardcore,
+        cameraMode: this.cockpit.cameraMode,
+        sensors: this.vehicle.sensors,
+        eval: evaluateParking(this.vehicle, this.currentLevel.target),
+      }),
+      startLevel: (id) => this.startLevel(id),
+      shiftGear: (g) => this.shiftGear(g),
+      setCamera: (m) => this.cockpit.setCameraMode(m),
+      parkAtTarget: () => {
+        // Test helper: place car cleanly centered at current level's target
+        const t = this.currentLevel.target;
+        const c = Math.cos(t.heading);
+        const s = Math.sin(t.heading);
+        // Rear axle offset from geometric center (CENTER_Z = -1.38)
+        this.vehicle.x = t.x + 1.38 * s;
+        this.vehicle.z = t.z + 1.38 * c;
+        this.vehicle.theta = t.heading;
+        this.vehicle.speed = 0;
+        this.vehicle.steerAngle = 0;
+      },
+      levels: LEVELS,
+    };
+
+    this._lastTime = performance.now();
+    this._loop = this._loop.bind(this);
+    requestAnimationFrame(this._loop);
+  }
+
+  _bindButtons() {
+    document.getElementById('btn-menu').addEventListener('click', () => {
+      this.audio.unlock();
+      this.phase = 'menu';
+      this.hud.renderLevelGrid((id) => this.startLevel(id));
+      this.hud.showMenu();
+    });
+    document.getElementById('btn-drive-side').addEventListener('click', () => {
+      this.audio.unlock();
+      this.setDriveSide(!this.isRHD);
+    });
+    document.getElementById('btn-hardcore').addEventListener('click', () => {
+      this.audio.unlock();
+      this.setHardcore(!this.hardcore);
+    });
+    document.getElementById('btn-mute').addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.toggleMute();
+      this.hud.updateModes({ isRHD: this.isRHD, hardcore: this.hardcore, muted: this.audio.muted });
+    });
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      this.audio.unlock();
+      this.startLevel(this.currentLevel.id);
+    });
+
+    document.getElementById('menu-rhd-toggle').addEventListener('change', (e) => {
+      this.setDriveSide(e.target.checked);
+    });
+    document.getElementById('menu-hardcore-toggle').addEventListener('change', (e) => {
+      this.setHardcore(e.target.checked);
+    });
+
+    document.getElementById('btn-win-next').addEventListener('click', () => {
+      const nextId = Math.min(LEVELS.length, this.currentLevel.id + 1);
+      this.startLevel(nextId);
+    });
+    document.getElementById('btn-win-retry').addEventListener('click', () => {
+      this.startLevel(this.currentLevel.id);
+    });
+    document.getElementById('btn-win-menu').addEventListener('click', () => {
+      this.phase = 'menu';
+      this.hud.renderLevelGrid((id) => this.startLevel(id));
+      this.hud.showMenu();
+    });
+
+    document.getElementById('btn-fail-retry').addEventListener('click', () => {
+      this.startLevel(this.currentLevel.id);
+    });
+    document.getElementById('btn-fail-menu').addEventListener('click', () => {
+      this.phase = 'menu';
+      this.hud.renderLevelGrid((id) => this.startLevel(id));
+      this.hud.showMenu();
+    });
+  }
+
+  setDriveSide(isRHD) {
+    this.isRHD = Boolean(isRHD);
+    this.cockpit.setDriveSide(this.isRHD);
+    this.hud.updateModes({ isRHD: this.isRHD, hardcore: this.hardcore, muted: this.audio.muted });
+    if (this.phase === 'playing') {
+      this.hud.showToast(this.isRHD ? 'Switched to RHD Cockpit' : 'Switched to LHD Cockpit', 1300);
+    }
+  }
+
+  setHardcore(hc) {
+    this.hardcore = Boolean(hc);
+    this.hud.updateModes({ isRHD: this.isRHD, hardcore: this.hardcore, muted: this.audio.muted });
+    if (this.phase === 'playing') {
+      this.hud.showToast(this.hardcore ? 'Hardcore Mode: Radar & Guides OFF' : 'Assist Mode: Radar & Guides ON', 1500);
+    }
+  }
+
+  loadLevel(levelId) {
+    const lvl = LEVELS.find((l) => l.id === levelId) || LEVELS[0];
+    this.currentLevel = lvl;
+    this.levelHandles = buildLevelScene(this.scene, lvl, this.textures);
+    this.vehicle.reset(lvl.spawn);
+    this.cockpit.setCameraMode('cockpit');
+    this.cockpit._snapCameraNext = true;
+    this.elapsedSec = 0;
+    this.timerStarted = false;
+    this._parkHintShown = false;
+  }
+
+  startLevel(levelId) {
+    this.audio.unlock();
+    this.loadLevel(levelId);
+    this.phase = 'playing';
+    this.hud.showGame(this.currentLevel);
+    this.hud.updateModes({ isRHD: this.isRHD, hardcore: this.hardcore, muted: this.audio.muted });
+    this.hud.showToast(`Level ${this.currentLevel.id}: Shift to D or R to begin`, 2600);
+  }
+
+  shiftGear(gear) {
+    if (this.phase !== 'playing') return;
+    const res = this.vehicle.setGear(gear);
+    if (!res.ok && res.reason) {
+      this.hud.showToast(res.reason, 1800);
+      return;
+    }
+    this.audio.playGearShift();
+    if (gear === 'D' || gear === 'R') {
+      this.timerStarted = true;
+    }
+  }
+
+  _computeStars(evalResult) {
+    if (this.vehicle.collisions === 0 && this.elapsedSec <= this.currentLevel.parTime && evalResult.angleErrorDeg <= 5.5) {
+      return 3;
+    }
+    if (this.vehicle.collisions <= 2 && this.vehicle.integrity >= 70) {
+      return 2;
+    }
+    return 1;
+  }
+
+  _onResize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+  }
+
+  _loop(nowMs) {
+    requestAnimationFrame(this._loop);
+    const dt = Math.min(0.05, Math.max(0.001, (nowMs - this._lastTime) / 1000));
+    this._lastTime = nowMs;
+
+    const input = this.controls.sample();
+    this.cockpit.holdGlance = this.phase === 'playing' ? input.holdGlance : 0;
+
+    if (this.phase === 'playing') {
+      if (this.timerStarted) {
+        this.elapsedSec += dt;
+      }
+
+      const events = this.vehicle.step(
+        dt,
+        {
+          steer: input.steer,
+          directSteer: input.directSteer,
+          throttle: input.throttle,
+          brake: input.brake,
+        },
+        this.currentLevel.obstacles
+      );
+
+      events.forEach((ev) => {
+        if (ev.type === 'collision') {
+          this.audio.playCollision(ev.intensity, ev.isCurb);
+          this.hud.triggerHitFlash();
+          this.hud.showToast(ev.isCurb ? 'Curb bump! Watch your line' : `Bump! -${ev.damage}% body`, 1200);
+          if (ev.integrity <= 0) {
+            this.phase = 'failed';
+            this.hud.showFail();
+          }
+        }
+      });
+
+      this.controls.syncWheelGraphic(this.vehicle.steerAngle);
+    }
+
+    const evalResult = evaluateParking(this.vehicle, this.currentLevel.target);
+
+    if (this.phase === 'playing') {
+      if (evalResult.won) {
+        this.phase = 'won';
+        const stars = this._computeStars(evalResult);
+        saveProgress(this.currentLevel.id, stars, this.elapsedSec, this.hardcore);
+        this.audio.playWinChime();
+        this.hud.showWin({
+          level: this.currentLevel,
+          stars,
+          elapsedSec: this.elapsedSec,
+          angleErrorDeg: evalResult.angleErrorDeg,
+          collisions: this.vehicle.collisions,
+          integrity: this.vehicle.integrity,
+          hardcore: this.hardcore,
+          hasNext: this.currentLevel.id < LEVELS.length,
+        });
+      } else if (evalResult.allReadyToPark && !this._parkHintShown) {
+        this._parkHintShown = true;
+        this.hud.showToast('Perfect position! Shift to P to finish', 2800);
+      } else if (!evalResult.allReadyToPark) {
+        this._parkHintShown = false;
+      }
+    }
+
+    // Update target bay visuals
+    if (this.levelHandles) {
+      this.levelHandles.updateTargetVisual(evalResult, nowMs * 0.001);
+    }
+
+    // Update cockpit, cluster, camera rig
+    this.cockpit.update(dt, this.vehicle, nowMs);
+
+    // Render live mirrors & backup camera (with dynamic Ackermann lines)
+    this.mirrors.render(this.vehicle, this.hardcore, this.currentLevel.name);
+
+    // Render primary first-person cockpit view
+    this.renderer.render(this.scene, this.camera);
+
+    // Render radar & update HUD
+    if (this.phase === 'playing') {
+      if (!this.hardcore) {
+        this.radar.render(this.vehicle, this.currentLevel, evalResult);
+      }
+      this.hud.updateFrame(this.vehicle, evalResult, this.elapsedSec, this.cockpit.cameraMode, this.hardcore, nowMs);
+    }
+
+    // Update Web Audio engine, blinkers, parking sensor beep cadence
+    this.audio.update(dt, {
+      active: this.phase === 'playing',
+      rpm: this.vehicle.rpm,
+      gear: this.vehicle.gear,
+      signal: this.vehicle.signal,
+      sensors: this.vehicle.sensors,
+    });
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  new GameApp();
+});
