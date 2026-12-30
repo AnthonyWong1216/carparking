@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 import { LEVELS } from './levels.js';
 import { createTextureBundle } from './textures.js';
-import { VehiclePhysics, evaluateParking } from './physics.js';
+import { VehiclePhysics, evaluateParking } from './physics.js?v=5';
 import { buildLevelScene } from './scene.js';
 import { CockpitRig, getCameraLabel } from './cockpit.js';
 import { MirrorAndBackupSystem } from './mirrors.js';
 import { RadarOverlay } from './radar.js';
 import { SoundEngine } from './audio.js';
-import { InputController } from './controls.js';
-import { HudManager, saveProgress } from './hud.js';
-import { AutoParkDemo } from './autopilot.js';
+import { InputController } from './controls.js?v=5';
+import { HudManager, saveProgress } from './hud.js?v=5';
+import { AutoParkDemo } from './autopilot.js?v=5';
 
 class GameApp {
   constructor() {
@@ -42,6 +42,7 @@ class GameApp {
     this.hud = new HudManager();
     this.demo = new AutoParkDemo();
     this._usedDemoThisRun = false;
+    this._demoGraceSec = 0;
 
     this.isRHD = true;
     this.hardcore = false;
@@ -90,6 +91,9 @@ class GameApp {
       },
       onToggleDriveSide: () => this.setDriveSide(!this.isRHD),
       onToggleHardcore: () => this.setHardcore(!this.hardcore),
+      onToggleSteerHold: (hold) => {
+        this.hud.showToast(hold ? '🔒 鎖軚模式：放手保持軚盤位置' : '↩ 自動回正模式：放手回直軚盤', 1500);
+      },
       onReset: () => {
         if (this.phase !== 'menu') this.startLevel(this.currentLevel.id);
       },
@@ -170,7 +174,8 @@ class GameApp {
       this.audio.toggleMute();
       this.hud.updateModes({ isRHD: this.isRHD, hardcore: this.hardcore, muted: this.audio.muted });
     });
-    document.getElementById('btn-demo').addEventListener('click', () => {
+    document.getElementById('btn-demo').addEventListener('click', (e) => {
+      e.currentTarget.blur();
       this.audio.unlock();
       if (this.demo.active) {
         this.stopDemo(true);
@@ -178,12 +183,14 @@ class GameApp {
         this.startDemo(this.currentLevel.id);
       }
     });
-    document.getElementById('btn-reset').addEventListener('click', () => {
+    document.getElementById('btn-reset').addEventListener('click', (e) => {
+      e.currentTarget.blur();
       this.audio.unlock();
       this.startLevel(this.currentLevel.id);
     });
 
-    document.getElementById('menu-demo-btn').addEventListener('click', () => {
+    document.getElementById('menu-demo-btn').addEventListener('click', (e) => {
+      e.currentTarget.blur();
       this.startDemo(this.currentLevel.id || 1);
     });
 
@@ -270,9 +277,11 @@ class GameApp {
 
   startDemo(levelId) {
     this.audio.unlock();
+    this.controls.clearInput();
     this.loadLevel(levelId);
     this.phase = 'playing';
     this._usedDemoThisRun = true;
+    this._demoGraceSec = 0.45;
     this.demo.start(this.currentLevel.id);
     this.hud.showGame(this.currentLevel);
     this.hud.updateModes({ isRHD: this.isRHD, hardcore: this.hardcore, muted: this.audio.muted });
@@ -337,19 +346,28 @@ class GameApp {
       let driveInput = {
         steer: input.steer,
         directSteer: input.directSteer,
+        steerTarget: input.steerTarget,
+        steerHold: input.steerHold,
         throttle: input.throttle,
         brake: input.brake,
       };
       if (this.demo.active) {
+        if (this._demoGraceSec > 0) this._demoGraceSec -= dt;
         const userTakingOver =
-          Math.abs(input.steer) > 0.05 ||
-          input.directSteer !== null ||
-          input.throttle > 0.05 ||
-          input.brake > 0.05;
+          this._demoGraceSec <= 0 &&
+          (Math.abs(input.steer) > 0.05 ||
+            input.directSteer !== null ||
+            input.steerTarget !== null ||
+            input.throttle > 0.05 ||
+            input.brake > 0.05);
         if (userTakingOver) {
           this.stopDemo(true);
         } else {
-          driveInput = this.demo.step(dt, this.vehicle, (g) => this.shiftGear(g));
+          driveInput = {
+            ...this.demo.step(dt, this.vehicle, (g) => this.shiftGear(g)),
+            steerTarget: null,
+            steerHold: true,
+          };
           this.hud.updateDemoState(this.demo.active, this.demo.caption);
         }
       }

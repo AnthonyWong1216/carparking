@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>ApexPark — First-Person Cockpit Parking Simulator</title>
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./styles.css?v=5" />
     <script type="importmap">
       {
         "imports": {
@@ -148,15 +148,38 @@
 
         <!-- On-Screen Touch / Mouse Controls -->
         <div class="controls-dock">
-          <!-- Left: Interactive Steering Wheel -->
+          <!-- Left: Interactive Steering Wheel + Turn Readout + Hold Presets -->
           <div class="wheel-wrap">
+            <div class="steer-hud">
+              <div class="steer-top-row">
+                <span id="steer-turns-val" class="steer-turns-val straight">直 0.00 圈 · 0°</span>
+                <button type="button" id="btn-steer-hold" class="steer-hold-btn active" aria-pressed="true" title="鎖定軚盤角度，放手不會自動回正">🔒 鎖軚</button>
+              </div>
+              <div class="steer-bar-track" aria-hidden="true">
+                <div class="steer-bar-mid"></div>
+                <div class="steer-bar-tick" style="left: 10%"></div>
+                <div class="steer-bar-tick" style="left: 30%"></div>
+                <div class="steer-bar-tick" style="left: 70%"></div>
+                <div class="steer-bar-tick" style="left: 90%"></div>
+                <div id="steer-bar-fill" class="steer-bar-fill"></div>
+              </div>
+              <div class="steer-presets" role="group" aria-label="Steering wheel presets">
+                <button type="button" class="steer-preset-btn" data-steer="1" title="左盡 (1.25 圈)">盡L</button>
+                <button type="button" class="steer-preset-btn" data-steer="0.8" title="左一圈 (360°)">1圈L</button>
+                <button type="button" class="steer-preset-btn" data-steer="0.4" title="左半圈 (180°)">½L</button>
+                <button type="button" class="steer-preset-btn center-preset" data-steer="0" title="回直軚盤 (F)">直 0</button>
+                <button type="button" class="steer-preset-btn" data-steer="-0.4" title="右半圈 (180°)">½R</button>
+                <button type="button" class="steer-preset-btn" data-steer="-0.8" title="右一圈 (360°)">1圈R</button>
+                <button type="button" class="steer-preset-btn" data-steer="-1" title="右盡 (1.25 圈)">盡R</button>
+              </div>
+            </div>
             <div id="touch-wheel" class="touch-wheel" role="slider" aria-label="Steering Wheel" tabindex="0">
               <div class="wheel-spoke spoke-h"></div>
               <div class="wheel-spoke spoke-v"></div>
               <div class="wheel-marker"></div>
               <div class="wheel-hub">APEX</div>
             </div>
-            <div class="wheel-caption">DRAG WHEEL · A/D</div>
+            <div class="wheel-caption">A/D 轉軚保持 · F 回直</div>
           </div>
 
           <!-- Center: Compact Gear Shifter -->
@@ -271,6 +294,6 @@
       </section>
     </div>
 
-    <script type="module" src="./src/main.js"></script>
+    <script type="module" src="./src/main.js?v=5"></script>
   </body>
 </html>

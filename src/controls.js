@@ -9,7 +9,10 @@ export class InputController {
     this.touchGas = false;
     this.touchBrake = false;
     this.wheelDragging = false;
-    this.wheelNorm = null; // null = use keyboard/auto-center; [-1, 1] = direct wheel position
+    this.wheelNorm = null; // null = use keyboard/preset/hold; [-1, 1] = direct wheel position
+    this.steerHold = true; // Hold steering angle when releasing A/D or wheel (great for parking!)
+    this.steerTargetNorm = null; // Preset target in [-1, 1] (e.g. +0.8 = 1 full turn left)
+    this._currentSteerNorm = 0;
     this._wheelAngleDeg = 0;
     this._wheelStartX = 0;
     this._wheelStartNorm = 0;
@@ -27,7 +30,7 @@ export class InputController {
 
   _bindKeyboard() {
     window.addEventListener('keydown', (e) => {
-      if (e.repeat && ['Space', 'KeyQ', 'KeyE', 'KeyC', 'KeyR', 'KeyH', 'KeyM', 'KeyP', 'Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(e.code)) {
+      if (e.repeat && ['Space', 'KeyQ', 'KeyE', 'KeyC', 'KeyR', 'KeyH', 'KeyM', 'KeyP', 'KeyF', 'Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(e.code)) {
         e.preventDefault();
         return;
       }
@@ -39,7 +42,13 @@ export class InputController {
       this.h.onUserGesture();
       this.keys.add(e.code);
 
+      // Manual A/D steering overrides any active preset target
+      if (['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        this.steerTargetNorm = null;
+      }
+
       if (e.code === 'Space') this.h.onToggleHandbrake();
+      else if (e.code === 'KeyF') this.setSteerPreset(0);
       else if (e.code === 'KeyQ') this.h.onSignal('left');
       else if (e.code === 'KeyE') this.h.onSignal('right');
       else if (e.code === 'KeyC') this.h.onCycleCamera();
@@ -100,13 +109,19 @@ export class InputController {
         e.preventDefault();
         this.h.onUserGesture();
         const now = performance.now();
+        this.steerTargetNorm = null;
         if (now - lastTap < 260) {
-          this.wheelNorm = 0;
+          this.setSteerPreset(0);
+          this.wheelDragging = false;
+          this.wheelNorm = null;
+          lastTap = 0;
+          return;
         }
         lastTap = now;
         this.wheelDragging = true;
         this._wheelStartX = e.clientX;
-        this._wheelStartNorm = this.wheelNorm ?? 0;
+        this._wheelStartNorm = this._currentSteerNorm;
+        this.wheelNorm = this._currentSteerNorm;
         wheel.setPointerCapture?.(e.pointerId);
       });
 
@@ -120,12 +135,36 @@ export class InputController {
 
       const endWheel = () => {
         this.wheelDragging = false;
-        this.wheelNorm = null; // spring back naturally via vehicle self-centering
+        this.wheelNorm = null; // In hold mode, physics keeps the exact current angle!
       };
       wheel.addEventListener('pointerup', endWheel);
       wheel.addEventListener('pointercancel', endWheel);
       wheel.addEventListener('lostpointercapture', endWheel);
     }
+
+    // Steering preset buttons (e.g. Full L, 1 Turn L, 0.5 L, Straight 0, 0.5 R, 1 Turn R, Full R)
+    document.querySelectorAll('.steer-preset-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        this.h.onUserGesture();
+        const norm = parseFloat(btn.dataset.steer);
+        if (!Number.isNaN(norm)) {
+          this.setSteerPreset(norm);
+        }
+      });
+    });
+
+    // Hold / Auto-center toggle button
+    const holdBtn = document.getElementById('btn-steer-hold');
+    holdBtn?.addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      this.h.onUserGesture();
+      this.steerHold = !this.steerHold;
+      if (!this.steerHold) this.steerTargetNorm = null;
+      this._syncHoldButton();
+      this.h.onToggleSteerHold?.(this.steerHold);
+    });
+    this._syncHoldButton();
 
     // Gear selector buttons
     document.querySelectorAll('.gear-btn').forEach((btn) => {
@@ -187,6 +226,29 @@ export class InputController {
     });
   }
 
+  setSteerPreset(norm) {
+    this.steerHold = true;
+    this.steerTargetNorm = clamp(norm, -1, 1);
+    this._syncHoldButton();
+  }
+
+  clearInput() {
+    this.keys.clear();
+    this.touchGas = false;
+    this.touchBrake = false;
+    this.wheelDragging = false;
+    this.wheelNorm = null;
+    this.steerTargetNorm = null;
+  }
+
+  _syncHoldButton() {
+    const btn = document.getElementById('btn-steer-hold');
+    if (!btn) return;
+    btn.textContent = this.steerHold ? '🔒 鎖軚' : '↩ 自動回正';
+    btn.classList.toggle('active', this.steerHold);
+    btn.setAttribute('aria-pressed', String(this.steerHold));
+  }
+
   sample() {
     const left = this.keys.has('KeyA') || this.keys.has('ArrowLeft');
     const right = this.keys.has('KeyD') || this.keys.has('ArrowRight');
@@ -198,6 +260,8 @@ export class InputController {
     return {
       steer: (left ? 1 : 0) - (right ? 1 : 0),
       directSteer: this.wheelDragging ? this.wheelNorm : null,
+      steerTarget: this.steerTargetNorm,
+      steerHold: this.steerHold,
       throttle: gas ? 1 : 0,
       brake: brake ? 1 : 0,
       holdGlance: (glanceR ? 1 : 0) - (glanceL ? 1 : 0),
@@ -205,8 +269,19 @@ export class InputController {
   }
 
   syncWheelGraphic(steerAngleRad) {
-    if (!this._wheelEl) return;
-    const deg = -(steerAngleRad * STEERING.WHEEL_RATIO * 180) / Math.PI;
-    this._wheelEl.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+    this._currentSteerNorm = clamp(steerAngleRad / STEERING.MAX_ANGLE, -1, 1);
+    if (this._wheelEl) {
+      const deg = -(steerAngleRad * STEERING.WHEEL_RATIO * 180) / Math.PI;
+      this._wheelEl.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+    }
+    // Clear preset target once smoothly reached (so hold mode cleanly keeps it there)
+    if (this.steerTargetNorm !== null && Math.abs(this._currentSteerNorm - this.steerTargetNorm) < 0.008) {
+      this.steerTargetNorm = null;
+    }
+    // Highlight nearest active preset button
+    document.querySelectorAll('.steer-preset-btn').forEach((btn) => {
+      const v = parseFloat(btn.dataset.steer);
+      btn.classList.toggle('active', !Number.isNaN(v) && Math.abs(this._currentSteerNorm - v) < 0.045);
+    });
   }
 }

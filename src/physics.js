@@ -279,7 +279,7 @@ export class VehiclePhysics {
       this.handbrake = input.handbrake;
     }
 
-    // 1. Steering (keyboard rate or direct target from touch steering wheel)
+    // 1. Steering (direct drag, preset target, keyboard rate, or hold / self-centering)
     if (input.directSteer !== null && input.directSteer !== undefined) {
       const target = clamp(input.directSteer, -1, 1) * STEERING.MAX_ANGLE;
       const diff = target - this.steerAngle;
@@ -291,7 +291,12 @@ export class VehiclePhysics {
         -STEERING.MAX_ANGLE,
         STEERING.MAX_ANGLE
       );
-    } else {
+    } else if (input.steerTarget !== null && input.steerTarget !== undefined) {
+      const target = clamp(input.steerTarget, -1, 1) * STEERING.MAX_ANGLE;
+      const diff = target - this.steerAngle;
+      const maxDelta = STEERING.RATE * 1.45 * dt;
+      this.steerAngle += clamp(diff, -maxDelta, maxDelta);
+    } else if (!input.steerHold) {
       const speedFactor = clamp(Math.abs(this.speed) / 2.2, 0, 1);
       const returnRate = STEERING.CENTER_RATE_IDLE + speedFactor * STEERING.CENTER_RATE_MOVING;
       if (Math.abs(this.steerAngle) <= returnRate * dt) {

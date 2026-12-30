@@ -1,4 +1,4 @@
-import { STORAGE_KEY } from './config.js';
+import { STORAGE_KEY, STEERING } from './config.js';
 import { LEVELS } from './levels.js';
 
 export function formatTime(sec) {
@@ -57,6 +57,8 @@ export class HudManager {
     this.demoBanner = document.getElementById('demo-banner');
     this.demoStepText = document.getElementById('demo-step-text');
     this.demoBtn = document.getElementById('btn-demo');
+    this.steerValEl = document.getElementById('steer-turns-val');
+    this.steerFillEl = document.getElementById('steer-bar-fill');
 
     this._toastTimeout = null;
     this._flashTimeout = null;
@@ -162,6 +164,29 @@ export class HudManager {
     }
     if (this.advGear) {
       this.advGear.textContent = vehicle.gear;
+    }
+
+    // Live steering wheel turn count & degrees indicator (+/- 1.25 turns = +/- 450 deg)
+    if (this.steerValEl && this.steerFillEl) {
+      const wheelDeg = (vehicle.steerAngle * STEERING.WHEEL_RATIO * 180) / Math.PI; // + = LEFT, - = RIGHT
+      const turns = Math.abs(wheelDeg) / 360;
+      const absDeg = Math.round(Math.abs(wheelDeg));
+      if (absDeg < 5) {
+        this.steerValEl.textContent = '直 0.00 圈 · 0°';
+        this.steerValEl.className = 'steer-turns-val straight';
+      } else if (wheelDeg > 0) {
+        const lock = turns >= 1.22 ? '盡 ' : '';
+        this.steerValEl.textContent = `◀ 左${lock}${turns.toFixed(2)} 圈 · ${absDeg}°`;
+        this.steerValEl.className = turns >= 1.22 ? 'steer-turns-val lock' : 'steer-turns-val turned';
+      } else {
+        const lock = turns >= 1.22 ? '盡 ' : '';
+        this.steerValEl.textContent = `右${lock}${turns.toFixed(2)} 圈 · ${absDeg}° ▶`;
+        this.steerValEl.className = turns >= 1.22 ? 'steer-turns-val lock' : 'steer-turns-val turned';
+      }
+      const norm = Math.max(-1, Math.min(1, vehicle.steerAngle / STEERING.MAX_ANGLE));
+      const pct = Math.abs(norm) * 50;
+      this.steerFillEl.style.width = `${pct.toFixed(1)}%`;
+      this.steerFillEl.style.left = norm >= 0 ? `${(50 - pct).toFixed(1)}%` : '50%';
     }
 
     // Body integrity
