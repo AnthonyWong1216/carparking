@@ -46,12 +46,20 @@
             <button id="btn-drive-side" class="chip-btn active" title="切換英式右軚 (UK/HK) / 歐式左軚 (EU) (H)">RHD 右軚</button>
             <button id="btn-hardcore" class="chip-btn" title="Toggle Hardcore / Realistic Mode (M)">Radar ON</button>
             <button id="btn-mute" class="chip-btn" title="Mute / Unmute Audio">🔊</button>
+            <button id="btn-demo" class="chip-btn demo-btn" title="觀看電腦自動泊車示範">🤖 Demo</button>
             <button id="btn-reset" class="chip-btn" title="Restart Level (R)">↺ Reset</button>
           </div>
         </header>
 
         <!-- Toast notifications (shift hints, collision warning, park prompt) -->
         <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+        <!-- AI Auto-Park Demo Step Banner -->
+        <div id="demo-banner" class="demo-banner hidden" role="status" aria-live="polite">
+          <span class="demo-pill">🤖 AI 示範中</span>
+          <span id="demo-step-text" class="demo-step-text">自動泊車示範</span>
+          <span class="demo-takeover">按任意駕駛鍵可接手</span>
+        </div>
 
         <!-- ETS2 F2-Style Enlarged Left & Right Virtual Wing Mirrors (>= 1.5x size) -->
         <div id="left-mirror-card" class="pip-card side-mirror-card left-mirror-card" aria-label="Left wing mirror">
@@ -197,6 +205,7 @@
               <input type="checkbox" id="menu-hardcore-toggle" />
               <span>Realistic / Hardcore (No Radar)</span>
             </label>
+            <button type="button" id="menu-demo-btn" class="demo-launch-btn">🤖 觀看電腦泊車示範 (Demo)</button>
           </div>
 
           <div id="level-grid" class="level-grid"></div>
@@ -220,6 +229,7 @@
           <h2 id="win-title" class="modal-title">Level Complete</h2>
           <div id="win-stars" class="stars-display" aria-label="Stars earned">★★★</div>
           <div id="win-hardcore-badge" class="hardcore-badge hidden">★ HARDCORE MODE CLEAR</div>
+          <div id="win-demo-badge" class="demo-badge hidden">🤖 AI DEMO 示範完成（不計入個人紀錄）</div>
           <div class="modal-stats">
             <div class="m-stat">
               <span>TIME</span>
@@ -240,6 +250,7 @@
           </div>
           <div class="modal-actions">
             <button id="btn-win-next" class="primary-btn">Next Level →</button>
+            <button id="btn-win-demo" class="secondary-btn">🤖 睇電腦示範</button>
             <button id="btn-win-retry" class="secondary-btn">Retry</button>
             <button id="btn-win-menu" class="secondary-btn">Levels</button>
           </div>

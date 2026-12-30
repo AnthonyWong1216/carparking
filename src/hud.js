@@ -54,6 +54,9 @@ export class HudManager {
     this.sensorBars = document.getElementById('sensor-bars');
     this.advSpeed = document.getElementById('adv-speed');
     this.advGear = document.getElementById('adv-gear');
+    this.demoBanner = document.getElementById('demo-banner');
+    this.demoStepText = document.getElementById('demo-step-text');
+    this.demoBtn = document.getElementById('btn-demo');
 
     this._toastTimeout = null;
     this._flashTimeout = null;
@@ -207,10 +210,24 @@ export class HudManager {
     }
   }
 
-  showWin({ level, stars, elapsedSec, angleErrorDeg, collisions, integrity, hardcore, hasNext }) {
-    document.getElementById('win-title').textContent = `${level.name} Cleared!`;
+  updateDemoState(active, caption = '') {
+    if (this.demoBanner) {
+      this.demoBanner.classList.toggle('hidden', !active);
+    }
+    if (this.demoStepText && caption) {
+      this.demoStepText.textContent = caption;
+    }
+    if (this.demoBtn) {
+      this.demoBtn.textContent = active ? '⏹ Stop Demo' : '🤖 Demo';
+      this.demoBtn.classList.toggle('demo-on', active);
+    }
+  }
+
+  showWin({ level, stars, elapsedSec, angleErrorDeg, collisions, integrity, hardcore, isDemo = false, hasNext }) {
+    document.getElementById('win-title').textContent = isDemo ? `${level.name} · 電腦示範完成` : `${level.name} Cleared!`;
     document.getElementById('win-stars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
-    document.getElementById('win-hardcore-badge').classList.toggle('hidden', !hardcore);
+    document.getElementById('win-hardcore-badge').classList.toggle('hidden', !hardcore || isDemo);
+    document.getElementById('win-demo-badge').classList.toggle('hidden', !isDemo);
     document.getElementById('win-time').textContent = formatTime(elapsedSec);
     document.getElementById('win-angle').textContent = `${angleErrorDeg.toFixed(1)}°`;
     document.getElementById('win-hits').textContent = String(collisions);

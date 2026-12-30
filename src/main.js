@@ -9,6 +9,7 @@ import { RadarOverlay } from './radar.js';
 import { SoundEngine } from './audio.js';
 import { InputController } from './controls.js';
 import { HudManager, saveProgress } from './hud.js';
+import { AutoParkDemo } from './autopilot.js';
 
 class GameApp {
   constructor() {
@@ -39,6 +40,8 @@ class GameApp {
     this.radar = new RadarOverlay(document.getElementById('radar-canvas'));
     this.audio = new SoundEngine();
     this.hud = new HudManager();
+    this.demo = new AutoParkDemo();
+    this._usedDemoThisRun = false;
 
     this.isRHD = true;
     this.hardcore = false;
@@ -51,13 +54,18 @@ class GameApp {
 
     this.controls = new InputController({
       onUserGesture: () => this.audio.unlock(),
-      onGear: (g) => this.shiftGear(g),
+      onGear: (g) => {
+        if (this.demo.active) this.stopDemo(true);
+        this.shiftGear(g);
+      },
       onQuickToggleDR: () => {
         if (this.phase !== 'playing') return;
+        if (this.demo.active) this.stopDemo(true);
         this.shiftGear(this.vehicle.gear === 'R' ? 'D' : 'R');
       },
       onToggleHandbrake: () => {
         if (this.phase !== 'playing') return;
+        if (this.demo.active) this.stopDemo(true);
         this.vehicle.handbrake = !this.vehicle.handbrake;
         this.audio.playGearShift();
         this.hud.showToast(this.vehicle.handbrake ? 'Handbrake ON' : 'Handbrake Released', 1100);
@@ -117,6 +125,8 @@ class GameApp {
         eval: evaluateParking(this.vehicle, this.currentLevel.target),
       }),
       startLevel: (id) => this.startLevel(id),
+      startDemo: (id) => this.startDemo(id ?? this.currentLevel.id),
+      stopDemo: () => this.stopDemo(false),
       shiftGear: (g) => this.shiftGear(g),
       setCamera: (m) => this.cockpit.setCameraMode(m),
       parkAtTarget: () => {
@@ -142,6 +152,7 @@ class GameApp {
   _bindButtons() {
     document.getElementById('btn-menu').addEventListener('click', () => {
       this.audio.unlock();
+      this.stopDemo(false);
       this.phase = 'menu';
       this.hud.renderLevelGrid((id) => this.startLevel(id));
       this.hud.showMenu();
@@ -159,9 +170,21 @@ class GameApp {
       this.audio.toggleMute();
       this.hud.updateModes({ isRHD: this.isRHD, hardcore: this.hardcore, muted: this.audio.muted });
     });
+    document.getElementById('btn-demo').addEventListener('click', () => {
+      this.audio.unlock();
+      if (this.demo.active) {
+        this.stopDemo(true);
+      } else {
+        this.startDemo(this.currentLevel.id);
+      }
+    });
     document.getElementById('btn-reset').addEventListener('click', () => {
       this.audio.unlock();
       this.startLevel(this.currentLevel.id);
+    });
+
+    document.getElementById('menu-demo-btn').addEventListener('click', () => {
+      this.startDemo(this.currentLevel.id || 1);
     });
 
     document.getElementById('menu-rhd-btn').addEventListener('click', () => {
@@ -176,7 +199,14 @@ class GameApp {
 
     document.getElementById('btn-win-next').addEventListener('click', () => {
       const nextId = Math.min(LEVELS.length, this.currentLevel.id + 1);
-      this.startLevel(nextId);
+      if (this._usedDemoThisRun) {
+        this.startDemo(nextId);
+      } else {
+        this.startLevel(nextId);
+      }
+    });
+    document.getElementById('btn-win-demo').addEventListener('click', () => {
+      this.startDemo(this.currentLevel.id);
     });
     document.getElementById('btn-win-retry').addEventListener('click', () => {
       this.startLevel(this.currentLevel.id);
@@ -228,11 +258,35 @@ class GameApp {
 
   startLevel(levelId) {
     this.audio.unlock();
+    this.demo.stop();
+    this._usedDemoThisRun = false;
     this.loadLevel(levelId);
     this.phase = 'playing';
     this.hud.showGame(this.currentLevel);
     this.hud.updateModes({ isRHD: this.isRHD, hardcore: this.hardcore, muted: this.audio.muted });
+    this.hud.updateDemoState(false);
     this.hud.showToast(`Level ${this.currentLevel.id}: Shift to D or R to begin`, 2600);
+  }
+
+  startDemo(levelId) {
+    this.audio.unlock();
+    this.loadLevel(levelId);
+    this.phase = 'playing';
+    this._usedDemoThisRun = true;
+    this.demo.start(this.currentLevel.id);
+    this.hud.showGame(this.currentLevel);
+    this.hud.updateModes({ isRHD: this.isRHD, hardcore: this.hardcore, muted: this.audio.muted });
+    this.hud.updateDemoState(true, this.demo.caption);
+    this.hud.showToast(`🤖 Level ${this.currentLevel.id} 電腦自動泊車示範`, 2000);
+  }
+
+  stopDemo(showToast = false) {
+    if (!this.demo.active) return;
+    this.demo.stop();
+    this.hud.updateDemoState(false);
+    if (showToast) {
+      this.hud.showToast('已切換回手動駕駛', 1400);
+    }
   }
 
   shiftGear(gear) {
@@ -279,16 +333,28 @@ class GameApp {
         this.elapsedSec += dt;
       }
 
-      const events = this.vehicle.step(
-        dt,
-        {
-          steer: input.steer,
-          directSteer: input.directSteer,
-          throttle: input.throttle,
-          brake: input.brake,
-        },
-        this.currentLevel.obstacles
-      );
+      // Any manual driving input cancels AI Demo immediately so the player can take over seamlessly
+      let driveInput = {
+        steer: input.steer,
+        directSteer: input.directSteer,
+        throttle: input.throttle,
+        brake: input.brake,
+      };
+      if (this.demo.active) {
+        const userTakingOver =
+          Math.abs(input.steer) > 0.05 ||
+          input.directSteer !== null ||
+          input.throttle > 0.05 ||
+          input.brake > 0.05;
+        if (userTakingOver) {
+          this.stopDemo(true);
+        } else {
+          driveInput = this.demo.step(dt, this.vehicle, (g) => this.shiftGear(g));
+          this.hud.updateDemoState(this.demo.active, this.demo.caption);
+        }
+      }
+
+      const events = this.vehicle.step(dt, driveInput, this.currentLevel.obstacles);
 
       events.forEach((ev) => {
         if (ev.type === 'collision') {
@@ -310,8 +376,13 @@ class GameApp {
     if (this.phase === 'playing') {
       if (evalResult.won) {
         this.phase = 'won';
+        const isDemo = this._usedDemoThisRun;
+        this.demo.stop();
+        this.hud.updateDemoState(false);
         const stars = this._computeStars(evalResult);
-        saveProgress(this.currentLevel.id, stars, this.elapsedSec, this.hardcore);
+        if (!isDemo) {
+          saveProgress(this.currentLevel.id, stars, this.elapsedSec, this.hardcore);
+        }
         this.audio.playWinChime();
         this.hud.showWin({
           level: this.currentLevel,
@@ -321,6 +392,7 @@ class GameApp {
           collisions: this.vehicle.collisions,
           integrity: this.vehicle.integrity,
           hardcore: this.hardcore,
+          isDemo,
           hasNext: this.currentLevel.id < LEVELS.length,
         });
       } else if (evalResult.allReadyToPark && !this._parkHintShown) {
