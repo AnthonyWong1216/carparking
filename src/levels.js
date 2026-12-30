@@ -32,7 +32,7 @@ export const LEVELS = [
       length: 5.25,
       heading: 0,
       angleTolDeg: 12,
-      direction: 'forward',
+      direction: 'any',
       label: 'A-04',
     },
     bounds: { minX: -14, maxX: 14, minZ: -10.5, maxZ: 7.5 },
@@ -83,7 +83,7 @@ export const LEVELS = [
       length: 5.15,
       heading: Math.PI, // facing +Z (reversed in)
       angleTolDeg: 10,
-      direction: 'reverse',
+      direction: 'any',
       label: 'B-12',
     },
     bounds: { minX: -12.5, maxX: 12.5, minZ: -9.2, maxZ: 4.5 },
@@ -130,7 +130,7 @@ export const LEVELS = [
       length: 5.25,
       heading: -Math.PI / 4, // angled forward-left (+X, -Z)
       angleTolDeg: 10,
-      direction: 'forward',
+      direction: 'any',
       label: 'C-07',
     },
     bounds: { minX: -14, maxX: 15, minZ: -10.5, maxZ: 6.0 },
@@ -164,7 +164,7 @@ export const LEVELS = [
   {
     id: 4,
     name: 'Parallel Left Curb',
-    subtitle: 'RHD Classic Street Park',
+    subtitle: 'Street-Side Curb Park',
     difficulty: 'Tricky',
     theme: 'outdoor',
     parTime: 75,
@@ -177,7 +177,7 @@ export const LEVELS = [
       length: 6.30,
       heading: 0, // facing -Z along left curb
       angleTolDeg: 8,
-      direction: 'forward',
+      direction: 'any',
       label: 'CURB',
     },
     bounds: { minX: -5.2, maxX: 4.5, minZ: -18.5, maxZ: 5.5 },
@@ -227,7 +227,7 @@ export const LEVELS = [
       length: 5.12,
       heading: Math.PI, // reverse in
       angleTolDeg: 9,
-      direction: 'reverse',
+      direction: 'any',
       label: 'G-03',
     },
     bounds: { minX: -11.5, maxX: 11.5, minZ: -9.0, maxZ: 3.5 },
@@ -278,7 +278,7 @@ export const LEVELS = [
       length: 5.05,
       heading: Math.PI, // reverse in
       angleTolDeg: 7.5,
-      direction: 'reverse',
+      direction: 'any',
       label: 'B2-08',
     },
     bounds: { minX: -11.0, maxX: 11.0, minZ: -8.7, maxZ: 3.3 },

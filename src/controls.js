@@ -115,7 +115,7 @@ export class InputController {
         e.preventDefault();
         const dx = e.clientX - this._wheelStartX;
         // Dragging LEFT = positive steer (+1 = turn left)
-        this.wheelNorm = clamp(this._wheelStartNorm - dx / 110, -1, 1);
+        this.wheelNorm = clamp(this._wheelStartNorm - dx / 210, -1, 1);
       });
 
       const endWheel = () => {

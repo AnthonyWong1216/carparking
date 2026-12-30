@@ -25,22 +25,24 @@ export const VEHICLE = {
 export const STEERING = {
   MAX_ANGLE: 0.628,          // ~36 deg max inner/avg road wheel angle
   WHEEL_RATIO: 12.5,         // steering wheel lock-to-lock ~ +/- 450 deg
-  RATE: 1.85,                // rad/s key steering speed
-  CENTER_RATE_IDLE: 0.35,    // slight natural return when stationary
-  CENTER_RATE_MOVING: 1.9,   // speed-assisted self-centering
+  RATE: 0.62,                // rad/s key steering speed (~1.0s center-to-lock)
+  DIRECT_RATE: 1.8,          // rad/s max follow rate when dragging touch wheel
+  CENTER_RATE_IDLE: 0.16,    // gentle natural return when stationary
+  CENTER_RATE_MOVING: 0.72,  // calm speed-assisted self-centering
 };
 
 export const DRIVE = {
-  CREEP_D: 1.6,              // m/s idle creep in D
-  CREEP_R: -1.2,             // m/s idle creep in R
-  MAX_SPEED_D: 6.5,          // m/s (~23 km/h)
-  MAX_SPEED_R: -3.2,         // m/s (~11.5 km/h)
-  ACCEL_D: 3.1,              // m/s^2 throttle accel
-  ACCEL_R: 2.3,              // m/s^2 reverse throttle accel
+  CREEP_D: 0.68,             // m/s (~2.4 km/h) very gentle idle creep in D (0.8x)
+  CREEP_R: -0.52,            // m/s (~1.9 km/h) very gentle idle creep in R (0.8x)
+  MAX_SPEED_D: 2.72,         // m/s (~9.8 km/h) (0.8x)
+  MAX_SPEED_R: -1.36,        // m/s (~4.9 km/h) (0.8x)
+  ACCEL_D: 1.08,             // m/s^2 gentle throttle accel (0.8x)
+  ACCEL_R: 0.80,             // m/s^2 gentle reverse throttle accel (0.8x)
   BRAKE_DECEL: 6.8,          // m/s^2 foot brake
   HANDBRAKE_DECEL: 10.5,     // m/s^2 handbrake
   ROLLING_DRAG: 0.95,        // m/s^2 neutral/off-throttle coast drag
-  CREEP_ACCEL: 2.4,          // m/s^2 gentle torque-converter creep ramp
+  CREEP_ACCEL: 0.38,         // m/s^2 silky torque-converter creep ramp after releasing brake
+  CREEP_RAMP_SEC: 1.25,      // seconds to ease-in creep after brake/handbrake release
   SHIFT_MAX_SPEED: 0.85,     // m/s max speed allowed for P or D<->R shift
   STOP_SPEED_EPS: 0.08,      // m/s considered stopped
 };

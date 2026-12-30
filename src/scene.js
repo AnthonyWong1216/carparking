@@ -4,125 +4,21 @@ import {
   createFloorLabelTexture,
   createLicensePlateTexture,
 } from './textures.js';
+import {
+  createRealisticCarMesh,
+  createEnvironmentTexture,
+  createSkyDome,
+  getSoftDotShadowTexture,
+} from './carBuilder.js';
+
+let _envRT = null;
+let _dotShadowTex = null;
 
 function makeParkedCarMesh(obs, index) {
-  const g = new THREE.Group();
-  const w = obs.w;
-  const l = obs.l;
   const isTaxi = Boolean(obs.isTaxi);
-  const isMpv = Boolean(obs.isMpv);
-  const bodyColor = obs.color || '#cbd5e1';
-
-  const bodyMat = new THREE.MeshStandardMaterial({
-    color: bodyColor,
-    roughness: 0.34,
-    metalness: 0.42,
-  });
-  const roofMat = new THREE.MeshStandardMaterial({
-    color: isTaxi ? '#e2e8f0' : bodyColor,
-    roughness: 0.32,
-    metalness: 0.38,
-  });
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: '#111827',
-    roughness: 0.12,
-    metalness: 0.85,
-  });
-  const wheelMat = new THREE.MeshStandardMaterial({ color: '#14171c', roughness: 0.88 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: '#9ca3af', roughness: 0.35, metalness: 0.7 });
-
-  // Lower chassis
-  const lowerH = isMpv ? 0.72 : 0.58;
-  const lower = new THREE.Mesh(new THREE.BoxGeometry(w, lowerH, l), bodyMat);
-  lower.position.y = 0.28 + lowerH * 0.5;
-  lower.castShadow = true;
-  lower.receiveShadow = true;
-  g.add(lower);
-
-  // Upper cabin (HK taxi gets iconic silver/white upper roof!)
-  const cabH = isMpv ? 0.74 : 0.54;
-  const cabL = isMpv ? l * 0.74 : l * 0.54;
-  const cabZ = isMpv ? 0.18 : 0.16;
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(w * 0.86, cabH, cabL), roofMat);
-  cabin.position.set(0, 0.28 + lowerH + cabH * 0.5 - 0.04, cabZ);
-  cabin.castShadow = true;
-  g.add(cabin);
-
-  // Tinted windshield / side glass band
-  const glassBand = new THREE.Mesh(new THREE.BoxGeometry(w * 0.88, cabH * 0.68, cabL * 0.90), glassMat);
-  glassBand.position.set(0, cabin.position.y + 0.02, cabZ);
-  g.add(glassBand);
-
-  // TAXI roof sign for HK red taxis
-  if (isTaxi) {
-    const signMat = new THREE.MeshStandardMaterial({
-      color: '#fef08a',
-      emissive: '#f59e0b',
-      emissiveIntensity: 0.65,
-      roughness: 0.3,
-    });
-    const taxiSign = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.18, 0.18), signMat);
-    taxiSign.position.set(0, cabin.position.y + cabH * 0.5 + 0.09, cabZ - 0.2);
-    g.add(taxiSign);
-  }
-
-  // Headlights (front is local -Z) & taillights (rear is local +Z)
-  const headMat = new THREE.MeshStandardMaterial({ color: '#fef9c3', emissive: '#fef08a', emissiveIntensity: 0.25 });
-  const tailMat = new THREE.MeshStandardMaterial({ color: '#dc2626', emissive: '#991b1b', emissiveIntensity: 0.35 });
-  [-1, 1].forEach((side) => {
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.06), headMat);
-    hl.position.set(side * (w * 0.32), 0.60, -l * 0.5 - 0.01);
-    g.add(hl);
-    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.06), tailMat);
-    tl.position.set(side * (w * 0.30), 0.64, l * 0.5 + 0.01);
-    g.add(tl);
-  });
-
-  // License plates
   const plateCode = isTaxi ? `TAXI ${10 + index * 7}` : `HK ${240 + index * 37}`;
   const plateTex = createLicensePlateTexture(plateCode, isTaxi ? '#facc15' : '#f8fafc', '#111827');
-  const plateMat = new THREE.MeshBasicMaterial({ map: plateTex });
-  const frontPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.50, 0.13), plateMat);
-  frontPlate.position.set(0, 0.44, -l * 0.5 - 0.015);
-  frontPlate.rotation.y = Math.PI;
-  g.add(frontPlate);
-  const rearPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.50, 0.13), plateMat);
-  rearPlate.position.set(0, 0.48, l * 0.5 + 0.015);
-  g.add(rearPlate);
-
-  // 4 wheels
-  const wheelGeo = new THREE.CylinderGeometry(0.31, 0.31, 0.22, 16);
-  wheelGeo.rotateZ(Math.PI / 2);
-  const rimGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.24, 10);
-  rimGeo.rotateZ(Math.PI / 2);
-  const zOff = l * 0.30;
-  const xOff = w * 0.46;
-  [
-    [-xOff, -zOff],
-    [xOff, -zOff],
-    [-xOff, zOff],
-    [xOff, zOff],
-  ].forEach(([wx, wz]) => {
-    const wh = new THREE.Mesh(wheelGeo, wheelMat);
-    wh.position.set(wx, 0.31, wz);
-    g.add(wh);
-    const rm = new THREE.Mesh(rimGeo, rimMat);
-    rm.position.set(wx, 0.31, wz);
-    g.add(rm);
-  });
-
-  // Ground contact shadow plane
-  const sh = new THREE.Mesh(
-    new THREE.PlaneGeometry(w + 0.35, l + 0.35),
-    new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.34, depthWrite: false })
-  );
-  sh.rotation.x = -Math.PI / 2;
-  sh.position.y = 0.008;
-  g.add(sh);
-
-  g.position.set(obs.x, 0, obs.z);
-  g.rotation.y = obs.angle || 0;
-  return g;
+  return createRealisticCarMesh(obs, index, plateTex);
 }
 
 function makeBayLines(x, z, w, l, angle, color = '#e2e8f0', lineW = 0.10, isTarget = false) {
@@ -159,7 +55,7 @@ function makeBayLines(x, z, w, l, angle, color = '#e2e8f0', lineW = 0.10, isTarg
   return g;
 }
 
-export function buildLevelScene(scene, level, textures) {
+export function buildLevelScene(scene, level, textures, renderer = null) {
   // Remove previous level group if present
   const old = scene.getObjectByName('__levelRoot');
   if (old) scene.remove(old);
@@ -170,31 +66,43 @@ export function buildLevelScene(scene, level, textures) {
   const isIndoor = level.theme === 'garage' || level.theme === 'hk_garage';
   const isHK = level.theme === 'hk_garage';
 
+  // Procedural PMREM environment map for authentic metallic/clearcoat car & glass reflections
+  if (renderer) {
+    if (_envRT) {
+      _envRT.dispose();
+      _envRT = null;
+    }
+    _envRT = createEnvironmentTexture(renderer, level.theme);
+    scene.environment = _envRT.texture;
+  }
+  if (!_dotShadowTex) _dotShadowTex = getSoftDotShadowTexture();
+
   // Background, fog, and lighting tailored to theme
   if (isHK) {
-    scene.background = new THREE.Color('#1c2026');
-    scene.fog = new THREE.Fog('#1c2026', 14, 34);
+    scene.background = new THREE.Color('#181c22');
+    scene.fog = new THREE.Fog('#181c22', 14, 34);
   } else if (isIndoor) {
-    scene.background = new THREE.Color('#232933');
-    scene.fog = new THREE.Fog('#232933', 16, 38);
+    scene.background = new THREE.Color('#212731');
+    scene.fog = new THREE.Fog('#212731', 16, 38);
   } else {
-    scene.background = new THREE.Color('#8ec5e8');
-    scene.fog = new THREE.Fog('#a9d2ed', 26, 72);
+    scene.background = new THREE.Color('#7db4df');
+    scene.fog = new THREE.Fog('#c3dcef', 28, 74);
+    root.add(createSkyDome());
   }
 
   // Lighting
   const hemi = new THREE.HemisphereLight(
-    isIndoor ? '#cbd5e1' : '#e0f2fe',
-    isIndoor ? '#334155' : '#4b5563',
-    isIndoor ? 0.92 : 1.05
+    isIndoor ? '#d1d8e4' : '#e0f2fe',
+    isIndoor ? '#2f3744' : '#4b5563',
+    isIndoor ? 0.85 : 0.95
   );
   root.add(hemi);
 
-  const dir = new THREE.DirectionalLight(isIndoor ? '#f8fafc' : '#fff7ed', isIndoor ? 0.65 : 1.25);
+  const dir = new THREE.DirectionalLight(isIndoor ? '#f8fafc' : '#fff5e4', isIndoor ? 0.72 : 1.45);
   dir.position.set(10, 18, 8);
   dir.castShadow = !isIndoor;
   if (dir.castShadow) {
-    dir.shadow.mapSize.set(1024, 1024);
+    dir.shadow.mapSize.set(1536, 1536);
     dir.shadow.camera.left = -18;
     dir.shadow.camera.right = 18;
     dir.shadow.camera.top = 18;
@@ -214,20 +122,24 @@ export function buildLevelScene(scene, level, textures) {
       [0, 3.0, -6.0],
     ];
     lightPositions.forEach(([lx, ly, lz], i) => {
-      const pt = new THREE.PointLight(isHK && i === 3 ? '#fef3c7' : '#e2f1ff', isHK ? 9.5 : 8.5, 16, 1.5);
+      const pt = new THREE.PointLight(isHK && i === 3 ? '#fef3c7' : '#e2f1ff', isHK ? 10.5 : 9.2, 17, 1.45);
       pt.position.set(lx, ly, lz);
       root.add(pt);
     });
   }
 
-  // Ground plane
+  // Ground plane with tactile bump relief for realistic light sheen
   const groundTex = isHK ? textures.concreteDark : isIndoor ? textures.concrete : textures.asphalt;
+  const groundBump = isIndoor ? textures.concreteBump : textures.asphaltBump;
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(60, 60),
     new THREE.MeshStandardMaterial({
       map: groundTex,
-      roughness: isIndoor ? 0.68 : 0.88,
-      metalness: isIndoor ? 0.08 : 0.02,
+      bumpMap: groundBump,
+      bumpScale: isIndoor ? 0.015 : 0.025,
+      roughness: isIndoor ? 0.56 : 0.84,
+      metalness: isIndoor ? 0.10 : 0.04,
+      envMapIntensity: isIndoor ? 0.55 : 0.25,
     })
   );
   ground.rotation.x = -Math.PI / 2;
@@ -339,6 +251,13 @@ export function buildLevelScene(scene, level, textures) {
       upper.position.y = 1.25 + (h - 1.25) * 0.5;
       upper.castShadow = true;
       g.add(upper);
+      const ao = new THREE.Mesh(
+        new THREE.PlaneGeometry(obs.w + 0.65, obs.l + 0.65),
+        new THREE.MeshBasicMaterial({ map: _dotShadowTex, transparent: true, depthWrite: false, opacity: 0.72 })
+      );
+      ao.rotation.x = -Math.PI / 2;
+      ao.position.y = 0.009;
+      g.add(ao);
       g.position.set(obs.x, 0, obs.z);
       g.rotation.y = obs.angle || 0;
       root.add(g);
@@ -384,6 +303,13 @@ export function buildLevelScene(scene, level, textures) {
       );
       band.position.y = h * 0.78;
       g.add(band);
+      const ao = new THREE.Mesh(
+        new THREE.PlaneGeometry(r * 5.2, r * 5.2),
+        new THREE.MeshBasicMaterial({ map: _dotShadowTex, transparent: true, depthWrite: false, opacity: 0.62 })
+      );
+      ao.rotation.x = -Math.PI / 2;
+      ao.position.y = 0.009;
+      g.add(ao);
       g.position.set(obs.x, 0, obs.z);
       root.add(g);
     }
@@ -424,7 +350,8 @@ export function buildLevelScene(scene, level, textures) {
   pad.position.y = 0.018;
   targetGroup.add(pad);
 
-  const border = makeBayLines(0, 0, t.width, t.length, 0, '#38bdf8', 0.12, true);
+  const border = makeBayLines(0, 0, t.width, t.length, 0, '#38bdf8', 0.14, true);
+  border.position.y = 0.005;
   targetGroup.add(border);
 
   // Corner beacons (subtle vertical light bars so driver spots target bay cleanly from cockpit!)
@@ -442,15 +369,18 @@ export function buildLevelScene(scene, level, textures) {
     beacons.push(b);
   });
 
-  // Directional arrow painted inside target bay showing desired heading (-Z in target local frame)
+  // Double-headed alignment arrow inside target bay (both head-in & reverse-in accepted)
   const arrowShape = new THREE.Shape();
-  arrowShape.moveTo(0, -0.75);
-  arrowShape.lineTo(0.45, -0.05);
-  arrowShape.lineTo(0.20, -0.05);
-  arrowShape.lineTo(0.20, 0.65);
-  arrowShape.lineTo(-0.20, 0.65);
-  arrowShape.lineTo(-0.20, -0.05);
-  arrowShape.lineTo(-0.45, -0.05);
+  arrowShape.moveTo(0, -0.78);
+  arrowShape.lineTo(0.42, -0.22);
+  arrowShape.lineTo(0.16, -0.22);
+  arrowShape.lineTo(0.16, 0.22);
+  arrowShape.lineTo(0.42, 0.22);
+  arrowShape.lineTo(0, 0.78);
+  arrowShape.lineTo(-0.42, 0.22);
+  arrowShape.lineTo(-0.16, 0.22);
+  arrowShape.lineTo(-0.16, -0.22);
+  arrowShape.lineTo(-0.42, -0.22);
   arrowShape.closePath();
   const arrowGeo = new THREE.ShapeGeometry(arrowShape);
   const arrowMat = new THREE.MeshBasicMaterial({

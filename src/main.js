@@ -23,16 +23,18 @@ class GameApp {
     this.viewport.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 120);
+    this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.08, 120);
 
     this.textures = createTextureBundle();
     this.vehicle = new VehiclePhysics();
-    this.cockpit = new CockpitRig(this.scene, this.camera);
+    this.cockpit = new CockpitRig(this.scene, this.camera, this.textures);
     this.mirrors = new MirrorAndBackupSystem(
       this.renderer,
       this.scene,
       this.cockpit,
-      document.getElementById('hud-backup-canvas')
+      document.getElementById('hud-backup-canvas'),
+      document.getElementById('hud-left-mirror-canvas'),
+      document.getElementById('hud-right-mirror-canvas')
     );
     this.radar = new RadarOverlay(document.getElementById('radar-canvas'));
     this.audio = new SoundEngine();
@@ -162,8 +164,11 @@ class GameApp {
       this.startLevel(this.currentLevel.id);
     });
 
-    document.getElementById('menu-rhd-toggle').addEventListener('change', (e) => {
-      this.setDriveSide(e.target.checked);
+    document.getElementById('menu-rhd-btn').addEventListener('click', () => {
+      this.setDriveSide(true);
+    });
+    document.getElementById('menu-lhd-btn').addEventListener('click', () => {
+      this.setDriveSide(false);
     });
     document.getElementById('menu-hardcore-toggle').addEventListener('change', (e) => {
       this.setHardcore(e.target.checked);
@@ -197,7 +202,7 @@ class GameApp {
     this.cockpit.setDriveSide(this.isRHD);
     this.hud.updateModes({ isRHD: this.isRHD, hardcore: this.hardcore, muted: this.audio.muted });
     if (this.phase === 'playing') {
-      this.hud.showToast(this.isRHD ? 'Switched to RHD Cockpit' : 'Switched to LHD Cockpit', 1300);
+      this.hud.showToast(this.isRHD ? '英式右軚 · RHD (UK/HK)' : '歐式左軚 · LHD (EU)', 1400);
     }
   }
 
@@ -212,7 +217,7 @@ class GameApp {
   loadLevel(levelId) {
     const lvl = LEVELS.find((l) => l.id === levelId) || LEVELS[0];
     this.currentLevel = lvl;
-    this.levelHandles = buildLevelScene(this.scene, lvl, this.textures);
+    this.levelHandles = buildLevelScene(this.scene, lvl, this.textures, this.renderer);
     this.vehicle.reset(lvl.spawn);
     this.cockpit.setCameraMode('cockpit');
     this.cockpit._snapCameraNext = true;
@@ -335,7 +340,7 @@ class GameApp {
     this.cockpit.update(dt, this.vehicle, nowMs);
 
     // Render live mirrors & backup camera (with dynamic Ackermann lines)
-    this.mirrors.render(this.vehicle, this.hardcore, this.currentLevel.name);
+    this.mirrors.render(this.vehicle, this.hardcore, this.currentLevel.name, this.phase === 'playing');
 
     // Render primary first-person cockpit view
     this.renderer.render(this.scene, this.camera);

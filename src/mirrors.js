@@ -15,17 +15,24 @@ function createMirrorTarget(w, h) {
   return rt;
 }
 
+const SIDE_MIRROR_W = 480;
+const SIDE_MIRROR_H = 300;
+
 export class MirrorAndBackupSystem {
-  constructor(renderer, scene, cockpit, hudBackupCanvas) {
+  constructor(renderer, scene, cockpit, hudBackupCanvas, hudLeftMirrorCanvas = null, hudRightMirrorCanvas = null) {
     this.renderer = renderer;
     this.scene = scene;
     this.cockpit = cockpit;
     this.hudBackupCanvas = hudBackupCanvas;
     this.hudBackupCtx = hudBackupCanvas ? hudBackupCanvas.getContext('2d') : null;
+    this.hudLeftMirrorCanvas = hudLeftMirrorCanvas;
+    this.hudLeftMirrorCtx = hudLeftMirrorCanvas ? hudLeftMirrorCanvas.getContext('2d') : null;
+    this.hudRightMirrorCanvas = hudRightMirrorCanvas;
+    this.hudRightMirrorCtx = hudRightMirrorCanvas ? hudRightMirrorCanvas.getContext('2d') : null;
 
     this.centerRT = createMirrorTarget(360, 128);
-    this.leftRT = createMirrorTarget(256, 168);
-    this.rightRT = createMirrorTarget(256, 168);
+    this.leftRT = createMirrorTarget(SIDE_MIRROR_W, SIDE_MIRROR_H);
+    this.rightRT = createMirrorTarget(SIDE_MIRROR_W, SIDE_MIRROR_H);
     this.backupRT = new THREE.WebGLRenderTarget(384, 232, {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
@@ -41,14 +48,21 @@ export class MirrorAndBackupSystem {
     this.dashTex = new THREE.CanvasTexture(this.dashCanvas);
     this.dashTex.colorSpace = THREE.SRGBColorSpace;
 
-    // Reusable pixel buffer to read backup WebGLRenderTarget onto 2D canvas
+    // Reusable pixel buffers to read WebGLRenderTargets onto 2D canvases
     this._readBuf = new Uint8Array(384 * 232 * 4);
     this._imgData = this.dashCtx.createImageData(384, 232);
+    this._sideReadBuf = new Uint8Array(SIDE_MIRROR_W * SIDE_MIRROR_H * 4);
+    this._sideCanvas = document.createElement('canvas');
+    this._sideCanvas.width = SIDE_MIRROR_W;
+    this._sideCanvas.height = SIDE_MIRROR_H;
+    this._sideCtx = this._sideCanvas.getContext('2d');
+    this._sideImgData = this._sideCtx.createImageData(SIDE_MIRROR_W, SIDE_MIRROR_H);
+    this._wasHudVisible = false;
 
-    // Sub-cameras
+    // Sub-cameras (side mirrors use wider FOV & downward tilt to show rear wheels and bay lines)
     this.centerCam = new THREE.PerspectiveCamera(44, 360 / 128, 0.2, 65);
-    this.leftCam = new THREE.PerspectiveCamera(46, 256 / 168, 0.2, 55);
-    this.rightCam = new THREE.PerspectiveCamera(46, 256 / 168, 0.2, 55);
+    this.leftCam = new THREE.PerspectiveCamera(58, SIDE_MIRROR_W / SIDE_MIRROR_H, 0.12, 55);
+    this.rightCam = new THREE.PerspectiveCamera(58, SIDE_MIRROR_W / SIDE_MIRROR_H, 0.12, 55);
     this.backupCam = new THREE.PerspectiveCamera(78, 384 / 232, 0.15, 45);
 
     this.cockpit.setMirrorTextures({
@@ -88,7 +102,30 @@ export class MirrorAndBackupSystem {
     cam.lookAt(t.x, lookLy, t.z);
   }
 
-  render(vehicle, hardcoreMode, levelName = '') {
+  _blitMirroredRT(rt, targetCanvas, targetCtx) {
+    if (!targetCanvas || !targetCtx) return;
+    const W = SIDE_MIRROR_W;
+    const H = SIDE_MIRROR_H;
+    this.renderer.readRenderTargetPixels(rt, 0, 0, W, H, this._sideReadBuf);
+    const dst = this._sideImgData.data;
+    const src = this._sideReadBuf;
+    for (let y = 0; y < H; y++) {
+      const sy = H - 1 - y;
+      for (let x = 0; x < W; x++) {
+        const sx = W - 1 - x; // flip horizontally like real mirror
+        const si = (sy * W + sx) * 4;
+        const di = (y * W + x) * 4;
+        dst[di] = src[si];
+        dst[di + 1] = src[si + 1];
+        dst[di + 2] = src[si + 2];
+        dst[di + 3] = 255;
+      }
+    }
+    this._sideCtx.putImageData(this._sideImgData, 0, 0);
+    targetCtx.drawImage(this._sideCanvas, 0, 0, targetCanvas.width, targetCanvas.height);
+  }
+
+  render(vehicle, hardcoreMode, levelName = '', showHudMirrors = true) {
     this._frameCount += 1;
     const prevRT = this.renderer.getRenderTarget();
     const prevShadowAuto = this.renderer.shadowMap.autoUpdate;
@@ -100,21 +137,30 @@ export class MirrorAndBackupSystem {
     // Hide reverse guide lines while rendering rearview mirror for cleaner reflection
     this.guideGroup.visible = !hardcoreMode && vehicle.gear === 'R';
 
-    // Update mirror cameras (alternate side mirrors every other frame on low-end GPUs? No, fast enough every frame!)
+    const forceBothSideBlit = showHudMirrors && (!this._wasHudVisible || this._frameCount < 3);
+    this._wasHudVisible = showHudMirrors;
+
+    // Update mirror cameras
     // Center rearview mirror (looking straight back along +Z)
     this._placeLocalCamera(this.centerCam, vehicle, 0, 1.36, -0.35, 0, 1.05, 16);
     this.renderer.setRenderTarget(this.centerRT);
     this.renderer.render(this.scene, this.centerCam);
 
-    // Left wing mirror (looking backward & slightly down to catch lines/curbs/flank!)
-    this._placeLocalCamera(this.leftCam, vehicle, -0.99, 0.99, -2.02, -1.65, 0.56, 8.5);
+    // Left wing mirror (angled down & outward to clearly catch rear wheel, curb & parking lines)
+    this._placeLocalCamera(this.leftCam, vehicle, -1.08, 1.05, -2.02, -2.28, -0.15, 4.0);
     this.renderer.setRenderTarget(this.leftRT);
     this.renderer.render(this.scene, this.leftCam);
+    if (showHudMirrors && (forceBothSideBlit || this._frameCount % 2 === 0)) {
+      this._blitMirroredRT(this.leftRT, this.hudLeftMirrorCanvas, this.hudLeftMirrorCtx);
+    }
 
     // Right wing mirror
-    this._placeLocalCamera(this.rightCam, vehicle, 0.99, 0.99, -2.02, 1.65, 0.56, 8.5);
+    this._placeLocalCamera(this.rightCam, vehicle, 1.08, 1.05, -2.02, 2.28, -0.15, 4.0);
     this.renderer.setRenderTarget(this.rightRT);
     this.renderer.render(this.scene, this.rightCam);
+    if (showHudMirrors && (forceBothSideBlit || this._frameCount % 2 === 1)) {
+      this._blitMirroredRT(this.rightRT, this.hudRightMirrorCanvas, this.hudRightMirrorCtx);
+    }
 
     // Restore interior visibility
     this.cockpit.setInteriorVisible(wasInteriorVisible);

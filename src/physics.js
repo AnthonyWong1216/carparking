@@ -205,6 +205,7 @@ export class VehiclePhysics {
     this._signalTurnAccum = 0;
     this.braking = false;
     this.reversing = false;
+    this._creepBlend = 0;
 
     this.integrity = 100;
     this.collisions = 0;
@@ -241,6 +242,9 @@ export class VehiclePhysics {
       // Better UX: release handbrake automatically only if transitioning out of P
       if (this.handbrake && absV < 0.05) {
         this.handbrake = false;
+      }
+      if (absV < 0.05) {
+        this._creepBlend = 0;
       }
     }
     this.reversing = this.gear === 'R';
@@ -279,7 +283,7 @@ export class VehiclePhysics {
     if (input.directSteer !== null && input.directSteer !== undefined) {
       const target = clamp(input.directSteer, -1, 1) * STEERING.MAX_ANGLE;
       const diff = target - this.steerAngle;
-      const maxDelta = 6.5 * dt;
+      const maxDelta = STEERING.DIRECT_RATE * dt;
       this.steerAngle += clamp(diff, -maxDelta, maxDelta);
     } else if (Math.abs(input.steer) > 0.01) {
       this.steerAngle = clamp(
@@ -316,12 +320,15 @@ export class VehiclePhysics {
       targetRpm = 800 + throttle * 3000;
     } else if (this.gear === 'D') {
       if (this.handbrake) {
+        this._creepBlend = 0;
         this._applyDecel(DRIVE.HANDBRAKE_DECEL, dt);
         targetRpm = 820 + throttle * 900;
       } else if (brake > 0.05) {
+        this._creepBlend = 0;
         this._applyDecel(DRIVE.BRAKE_DECEL * brake + DRIVE.ROLLING_DRAG, dt);
         targetRpm = 780;
       } else if (throttle > 0.05) {
+        this._creepBlend = 1;
         if (this.speed < 0) {
           this._applyDecel(DRIVE.BRAKE_DECEL * 0.85, dt);
         } else {
@@ -329,22 +336,28 @@ export class VehiclePhysics {
         }
         targetRpm = 1050 + (Math.abs(this.speed) / DRIVE.MAX_SPEED_D) * 2800 + throttle * 750;
       } else {
-        // Automatic transmission creep forward
+        // Gentle ease-in automatic transmission creep forward (no sudden lunge after releasing brake)
         if (this.speed < DRIVE.CREEP_D) {
-          this.speed = Math.min(DRIVE.CREEP_D, this.speed + DRIVE.CREEP_ACCEL * dt);
+          this._creepBlend = Math.min(1, this._creepBlend + dt / DRIVE.CREEP_RAMP_SEC);
+          const creepEase = this._creepBlend * this._creepBlend;
+          this.speed = Math.min(DRIVE.CREEP_D, this.speed + DRIVE.CREEP_ACCEL * creepEase * dt);
         } else {
+          this._creepBlend = 1;
           this.speed = Math.max(DRIVE.CREEP_D, this.speed - DRIVE.ROLLING_DRAG * 1.15 * dt);
         }
         targetRpm = 860 + (Math.abs(this.speed) / DRIVE.MAX_SPEED_D) * 800;
       }
     } else if (this.gear === 'R') {
       if (this.handbrake) {
+        this._creepBlend = 0;
         this._applyDecel(DRIVE.HANDBRAKE_DECEL, dt);
         targetRpm = 820 + throttle * 850;
       } else if (brake > 0.05) {
+        this._creepBlend = 0;
         this._applyDecel(DRIVE.BRAKE_DECEL * brake + DRIVE.ROLLING_DRAG, dt);
         targetRpm = 780;
       } else if (throttle > 0.05) {
+        this._creepBlend = 1;
         if (this.speed > 0) {
           this._applyDecel(DRIVE.BRAKE_DECEL * 0.85, dt);
         } else {
@@ -352,10 +365,13 @@ export class VehiclePhysics {
         }
         targetRpm = 1050 + (Math.abs(this.speed) / Math.abs(DRIVE.MAX_SPEED_R)) * 2200 + throttle * 650;
       } else {
-        // Automatic transmission creep backward
+        // Gentle ease-in automatic transmission creep backward (no sudden lunge after releasing brake)
         if (this.speed > DRIVE.CREEP_R) {
-          this.speed = Math.max(DRIVE.CREEP_R, this.speed - DRIVE.CREEP_ACCEL * 0.9 * dt);
+          this._creepBlend = Math.min(1, this._creepBlend + dt / DRIVE.CREEP_RAMP_SEC);
+          const creepEase = this._creepBlend * this._creepBlend;
+          this.speed = Math.max(DRIVE.CREEP_R, this.speed - DRIVE.CREEP_ACCEL * 0.9 * creepEase * dt);
         } else {
+          this._creepBlend = 1;
           this.speed = Math.min(DRIVE.CREEP_R, this.speed + DRIVE.ROLLING_DRAG * 1.15 * dt);
         }
         targetRpm = 850 + (Math.abs(this.speed) / Math.abs(DRIVE.MAX_SPEED_R)) * 650;
@@ -543,12 +559,12 @@ export function evaluateParking(vehicle, target) {
   const wheelsIn = wheelStates.every(Boolean);
 
   let angleDiff = Math.abs(normalizeAngle(vehicle.theta - target.heading));
-  if (target.direction === 'any') {
+  if (target.direction !== 'strict') {
     const opp = Math.abs(normalizeAngle(vehicle.theta - (target.heading + Math.PI)));
     angleDiff = Math.min(angleDiff, opp);
   }
   const angleErrorDeg = radToDeg(angleDiff);
-  const angleOk = angleErrorDeg <= target.angleTolDeg;
+  const angleOk = angleErrorDeg <= Math.max(target.angleTolDeg, 12);
   const stopped = Math.abs(vehicle.speed) < DRIVE.STOP_SPEED_EPS;
   const inPark = vehicle.gear === 'P';
 

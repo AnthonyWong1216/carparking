@@ -1,8 +1,9 @@
 :root {
   --bg: #070b12;
-  --panel: rgba(12, 18, 28, 0.78);
-  --panel-strong: rgba(10, 15, 24, 0.92);
-  --border: rgba(148, 163, 184, 0.22);
+  --panel: rgba(11, 14, 19, 0.80);
+  --panel-strong: rgba(10, 12, 17, 0.92);
+  --border: rgba(245, 158, 11, 0.24);
+  --ets-amber: #f59e0b;
   --text: #f1f5f9;
   --muted: #94a3b8;
   --accent: #38bdf8;
@@ -10,7 +11,9 @@
   --amber: #f59e0b;
   --orange: #f97316;
   --red: #ef4444;
-  --radius: 14px;
+  --radius: 12px;
+  --mirror-w: clamp(160px, 29vw, 390px);
+  --mirror-h: calc(var(--mirror-w) * 0.625);
 }
 
 * {
@@ -80,6 +83,9 @@ body,
 .hud .pip-card {
   pointer-events: auto;
 }
+.hud .side-mirror-card {
+  pointer-events: none;
+}
 
 /* Top Bar */
 .hud-top {
@@ -104,18 +110,18 @@ body,
 .chip-btn,
 .level-badge,
 .stat-pill {
-  height: 36px;
+  height: 32px;
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 0 12px;
-  border-radius: 10px;
+  padding: 0 10px;
+  border-radius: 8px;
   background: var(--panel);
-  border: 1px solid var(--border);
+  border: 1px solid rgba(148, 163, 184, 0.22);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   color: var(--text);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -134,6 +140,11 @@ body,
   border-color: var(--accent);
   color: #e0f2fe;
   background: rgba(14, 116, 144, 0.42);
+}
+.chip-btn.lhd-on {
+  border-color: #f59e0b;
+  color: #fef3c7;
+  background: rgba(180, 83, 9, 0.42);
 }
 .chip-btn.hardcore-on {
   border-color: var(--red);
@@ -179,58 +190,165 @@ body,
 /* Toast Notification */
 .toast {
   position: absolute;
-  top: 62px;
+  top: 52px;
   left: 50%;
   transform: translateX(-50%);
-  padding: 8px 16px;
+  padding: 7px 16px;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.92);
-  border: 1px solid rgba(56, 189, 248, 0.55);
-  color: #e0f2fe;
-  font-size: 13px;
+  background: rgba(12, 15, 22, 0.94);
+  border: 1px solid rgba(245, 158, 11, 0.65);
+  color: #fef3c7;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.01em;
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45);
+  letter-spacing: 0.02em;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.5);
   white-space: nowrap;
+  z-index: 15;
 }
 
-/* Checklist Card */
-.criteria-card {
+/* ETS2 PIP Cards: F2 Virtual Mirrors, Route Advisor & Backup Cam */
+.pip-card {
   position: absolute;
-  top: 56px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--panel-strong);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.62);
+}
+.pip-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 3px 9px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  color: #cbd5e1;
+  background: rgba(10, 12, 17, 0.96);
+  border-bottom: 1px solid rgba(245, 158, 11, 0.28);
+}
+.mirror-header {
+  height: 21px;
+  color: #e2e8f0;
+}
+.mirror-tag {
+  color: var(--ets-amber);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.rec-dot {
+  color: var(--red);
+}
+
+/* ETS2 F2 High-Mounted Virtual Wing Mirrors (>= 1.5x enlarged!) */
+.side-mirror-card {
+  top: max(48px, calc(env(safe-area-inset-top) + 40px));
+  width: var(--mirror-w);
+  border-radius: 10px;
+  border: 2px solid rgba(30, 36, 46, 0.95);
+  box-shadow:
+    0 0 0 1px rgba(245, 158, 11, 0.26),
+    0 14px 36px rgba(0, 0, 0, 0.68);
+}
+.side-mirror-card canvas {
+  display: block;
+  width: 100%;
+  height: var(--mirror-h);
+}
+.left-mirror-card {
   left: max(10px, env(safe-area-inset-left));
-  width: 196px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--panel);
-  border: 1px solid var(--border);
+}
+.right-mirror-card {
+  right: max(10px, env(safe-area-inset-right));
+}
+
+/* Backup Cam tucked cleanly beneath Left Virtual Mirror in R gear */
+.backup-popup {
+  top: calc(max(48px, calc(env(safe-area-inset-top) + 40px)) + 21px + var(--mirror-h) + 12px);
+  left: max(10px, env(safe-area-inset-left));
+  width: min(260px, var(--mirror-w));
+}
+.backup-popup canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 256 / 154;
+}
+
+/* ETS2 Route Advisor Corner Panel (below Right Virtual Mirror) */
+.route-advisor {
+  top: calc(max(48px, calc(env(safe-area-inset-top) + 40px)) + 21px + var(--mirror-h) + 12px);
+  right: max(10px, env(safe-area-inset-right));
+  width: min(344px, var(--mirror-w));
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  background: rgba(9, 12, 17, 0.88);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
 }
-.criteria-title {
+.advisor-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 10px;
+  background: linear-gradient(90deg, rgba(180, 83, 9, 0.42), rgba(15, 23, 42, 0.92));
+  border-bottom: 1px solid rgba(245, 158, 11, 0.38);
+}
+.adv-title {
   font-size: 10px;
   font-weight: 800;
-  letter-spacing: 0.1em;
-  color: var(--muted);
-  margin-bottom: 6px;
+  letter-spacing: 0.14em;
+  color: #fde68a;
+}
+.adv-telemetry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.adv-speed {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+.adv-gear {
+  min-width: 20px;
+  text-align: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  background: rgba(245, 158, 11, 0.28);
+  color: #fde68a;
+  border: 1px solid rgba(245, 158, 11, 0.5);
+}
+.advisor-body {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  padding: 8px;
+}
+.advisor-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 .criteria-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 5px;
-  font-size: 12px;
+  gap: 4px;
+  font-size: 11.5px;
   color: #cbd5e1;
 }
 .criteria-list li {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
 }
 .crit-dot {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   border: 1.5px solid #475569;
   background: transparent;
@@ -245,91 +363,67 @@ body,
   border-color: #86efac;
   box-shadow: 0 0 8px rgba(34, 197, 94, 0.65);
 }
-.criteria-hint {
-  margin-top: 8px;
-  padding-top: 7px;
-  border-top: 1px solid rgba(148, 163, 184, 0.16);
-  font-size: 11px;
-  line-height: 1.35;
-  color: #94a3b8;
-}
-
-/* Front/Rear Ultrasonic Color Bars */
 .sensor-bars {
-  position: absolute;
-  top: 56px;
-  right: max(188px, calc(env(safe-area-inset-right) + 188px));
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 7px 10px;
-  border-radius: 10px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(8px);
+  gap: 4px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.14);
 }
 .sensor-row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
 }
 .s-label {
-  width: 12px;
-  font-size: 10px;
+  width: 11px;
+  font-size: 9px;
   font-weight: 800;
   color: var(--muted);
 }
 .s-bar {
-  width: 18px;
-  height: 7px;
-  border-radius: 3px;
+  flex: 1;
+  height: 6px;
+  border-radius: 2px;
   background: rgba(148, 163, 184, 0.18);
   transition: background 0.08s;
 }
-
-/* PIP Cards: Radar & Backup Cam Popup */
-.pip-card {
-  position: absolute;
-  border-radius: 12px;
+.criteria-hint {
+  font-size: 10px;
+  line-height: 1.3;
+  color: #94a3b8;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  background: var(--panel-strong);
-  border: 1px solid rgba(148, 163, 184, 0.3);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
 }
-.pip-header {
+.advisor-radar {
+  width: 132px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(6, 9, 14, 0.9);
+  display: flex;
+  flex-direction: column;
+}
+.radar-mini-head {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  padding: 4px 8px;
-  font-size: 10px;
+  padding: 2px 6px;
+  font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.08em;
-  color: var(--muted);
-  background: rgba(15, 23, 42, 0.92);
-  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  color: #fde68a;
+  background: rgba(15, 23, 42, 0.95);
+  border-bottom: 1px solid rgba(245, 158, 11, 0.22);
 }
-.rec-dot {
-  color: var(--red);
-}
-.radar-card {
-  top: 56px;
-  right: max(10px, env(safe-area-inset-right));
-  width: 168px;
-}
-.radar-card canvas {
+.advisor-radar canvas {
   display: block;
-  width: 168px;
-  height: 196px;
-}
-.backup-popup {
-  top: 286px;
-  right: max(10px, env(safe-area-inset-right));
-  width: 212px;
-}
-.backup-popup canvas {
-  display: block;
-  width: 212px;
-  height: 128px;
+  width: 132px;
+  height: 154px;
 }
 
 /* Camera / Glance / Signal Pill Strip */
@@ -627,6 +721,33 @@ body,
   flex-wrap: wrap;
   margin-bottom: 18px;
 }
+.drive-side-switch {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid var(--border);
+  gap: 3px;
+}
+.seg-btn {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.seg-btn.active {
+  background: rgba(14, 116, 144, 0.72);
+  color: #e0f2fe;
+}
+.seg-btn#menu-lhd-btn.active {
+  background: rgba(180, 83, 9, 0.78);
+  color: #fef3c7;
+}
 .toggle-pill {
   display: inline-flex;
   align-items: center;
@@ -839,35 +960,54 @@ kbd {
   border: 1px solid var(--border);
 }
 
+@media (max-width: 980px) {
+  .advisor-body {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .advisor-radar {
+    width: 100%;
+    align-items: center;
+  }
+  .radar-mini-head {
+    width: 100%;
+  }
+  .advisor-radar canvas {
+    width: 120px;
+    height: 140px;
+  }
+}
+
 /* Mobile / Narrow Responsive Tweaks */
 @media (max-width: 780px) {
-  .criteria-card {
-    width: 156px;
-    padding: 8px;
+  :root {
+    --mirror-w: min(220px, calc(50vw - 14px));
+    --mirror-h: calc(var(--mirror-w) * 0.625);
+  }
+  .route-advisor {
+    width: min(176px, calc(52vw - 10px));
+  }
+  .advisor-body {
+    flex-direction: column;
+    gap: 5px;
+    padding: 6px;
   }
   .criteria-hint {
     display: none;
   }
-  .radar-card {
-    width: 122px;
+  .advisor-radar {
+    width: 100%;
+    align-items: center;
   }
-  .radar-card canvas {
-    width: 122px;
-    height: 142px;
+  .radar-mini-head {
+    width: 100%;
   }
-  .sensor-bars {
-    right: 138px;
-  }
-  .s-bar {
-    width: 11px;
+  .advisor-radar canvas {
+    width: 116px;
+    height: 135px;
   }
   .backup-popup {
-    top: 230px;
-    width: 156px;
-  }
-  .backup-popup canvas {
-    width: 156px;
-    height: 94px;
+    width: min(168px, var(--mirror-w));
   }
   .touch-wheel {
     width: 94px;

@@ -52,6 +52,8 @@ export class HudManager {
     this.radarCard = document.getElementById('radar-card');
     this.backupPopup = document.getElementById('backup-popup');
     this.sensorBars = document.getElementById('sensor-bars');
+    this.advSpeed = document.getElementById('adv-speed');
+    this.advGear = document.getElementById('adv-gear');
 
     this._toastTimeout = null;
     this._flashTimeout = null;
@@ -119,8 +121,9 @@ export class HudManager {
 
   updateModes({ isRHD, hardcore, muted }) {
     const rhdBtn = document.getElementById('btn-drive-side');
-    rhdBtn.textContent = isRHD ? 'RHD' : 'LHD';
-    rhdBtn.classList.toggle('active', isRHD);
+    rhdBtn.textContent = isRHD ? 'RHD 右軚' : 'LHD 左軚';
+    rhdBtn.classList.toggle('active', true);
+    rhdBtn.classList.toggle('lhd-on', !isRHD);
 
     const hcBtn = document.getElementById('btn-hardcore');
     hcBtn.textContent = hardcore ? 'Hardcore' : 'Radar ON';
@@ -129,8 +132,16 @@ export class HudManager {
     const muteBtn = document.getElementById('btn-mute');
     muteBtn.textContent = muted ? '🔇' : '🔊';
 
-    const menuRhd = document.getElementById('menu-rhd-toggle');
-    if (menuRhd) menuRhd.checked = isRHD;
+    const menuRhdBtn = document.getElementById('menu-rhd-btn');
+    const menuLhdBtn = document.getElementById('menu-lhd-btn');
+    if (menuRhdBtn) {
+      menuRhdBtn.classList.toggle('active', isRHD);
+      menuRhdBtn.setAttribute('aria-pressed', String(isRHD));
+    }
+    if (menuLhdBtn) {
+      menuLhdBtn.classList.toggle('active', !isRHD);
+      menuLhdBtn.setAttribute('aria-pressed', String(!isRHD));
+    }
     const menuHc = document.getElementById('menu-hardcore-toggle');
     if (menuHc) menuHc.checked = hardcore;
 
@@ -141,6 +152,14 @@ export class HudManager {
   updateFrame(vehicle, evalResult, elapsedSec, cameraMode, hardcore, nowMs) {
     // Timer
     document.getElementById('hud-timer').textContent = formatTime(elapsedSec);
+
+    // ETS2 Route Advisor telemetry
+    if (this.advSpeed) {
+      this.advSpeed.textContent = `${(Math.abs(vehicle.speed) * 3.6).toFixed(1)} km/h`;
+    }
+    if (this.advGear) {
+      this.advGear.textContent = vehicle.gear;
+    }
 
     // Body integrity
     const fill = document.getElementById('hud-integrity-fill');

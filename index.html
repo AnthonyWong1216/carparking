@@ -43,7 +43,7 @@
           </div>
 
           <div class="hud-group">
-            <button id="btn-drive-side" class="chip-btn active" title="Toggle RHD / LHD (H)">RHD</button>
+            <button id="btn-drive-side" class="chip-btn active" title="切換英式右軚 (UK/HK) / 歐式左軚 (EU) (H)">RHD 右軚</button>
             <button id="btn-hardcore" class="chip-btn" title="Toggle Hardcore / Realistic Mode (M)">Radar ON</button>
             <button id="btn-mute" class="chip-btn" title="Mute / Unmute Audio">🔊</button>
             <button id="btn-reset" class="chip-btn" title="Restart Level (R)">↺ Reset</button>
@@ -53,37 +53,24 @@
         <!-- Toast notifications (shift hints, collision warning, park prompt) -->
         <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-        <!-- Parking Criteria Checklist (Top-Left below bar) -->
-        <aside class="criteria-card" aria-label="Parking Criteria">
-          <div class="criteria-title">PARK CHECKLIST</div>
-          <ul class="criteria-list">
-            <li id="crit-wheels"><span class="crit-dot"></span> 4 Wheels Inside Bay</li>
-            <li id="crit-angle"><span class="crit-dot"></span> Aligned <span id="crit-angle-val">0°</span></li>
-            <li id="crit-stop"><span class="crit-dot"></span> Stopped</li>
-            <li id="crit-park"><span class="crit-dot"></span> Gear in P</li>
-          </ul>
-          <div id="hud-hint" class="criteria-hint"></div>
-        </aside>
-
-        <!-- Front & Rear ultrasonic color bars -->
-        <div id="sensor-bars" class="sensor-bars">
-          <div class="sensor-row" title="Front Parking Sensors">
-            <span class="s-label">F</span>
-            <span class="s-bar" data-zone="0"></span>
-            <span class="s-bar" data-zone="1"></span>
-            <span class="s-bar" data-zone="2"></span>
-            <span class="s-bar" data-zone="3"></span>
+        <!-- ETS2 F2-Style Enlarged Left & Right Virtual Wing Mirrors (>= 1.5x size) -->
+        <div id="left-mirror-card" class="pip-card side-mirror-card left-mirror-card" aria-label="Left wing mirror">
+          <div class="pip-header mirror-header">
+            <span>◀ L · MIRROR</span>
+            <span class="mirror-tag">F2</span>
           </div>
-          <div class="sensor-row" title="Rear Parking Sensors">
-            <span class="s-label">R</span>
-            <span class="s-bar" data-zone="4"></span>
-            <span class="s-bar" data-zone="5"></span>
-            <span class="s-bar" data-zone="6"></span>
-            <span class="s-bar" data-zone="7"></span>
-          </div>
+          <canvas id="hud-left-mirror-canvas" width="480" height="300"></canvas>
         </div>
 
-        <!-- Enlarged HUD Backup Cam Popup (shown only in R gear when not Hardcore) -->
+        <div id="right-mirror-card" class="pip-card side-mirror-card right-mirror-card" aria-label="Right wing mirror">
+          <div class="pip-header mirror-header">
+            <span class="mirror-tag">F2</span>
+            <span>MIRROR · R ▶</span>
+          </div>
+          <canvas id="hud-right-mirror-canvas" width="480" height="300"></canvas>
+        </div>
+
+        <!-- ETS2 Backup Cam Popup (below left mirror, shown only in R gear when not Hardcore) -->
         <div id="backup-popup" class="pip-card backup-popup hidden">
           <div class="pip-header">
             <span>REAR CAM</span>
@@ -92,14 +79,53 @@
           <canvas id="hud-backup-canvas" width="256" height="154"></canvas>
         </div>
 
-        <!-- Toggleable Top-Down PIP Parking Sensor Radar (hidden in Hardcore mode) -->
-        <div id="radar-card" class="pip-card radar-card">
-          <div class="pip-header">
-            <span>RADAR</span>
-            <span id="radar-mode-tag">ASSIST</span>
+        <!-- ETS2 Route Advisor Corner Panel (Checklist + Sensors + GPS Radar) -->
+        <aside id="route-advisor" class="pip-card route-advisor" aria-label="Route Advisor">
+          <div class="advisor-header">
+            <span class="adv-title">ADVISOR</span>
+            <div class="adv-telemetry">
+              <span id="adv-speed" class="adv-speed">0.0 km/h</span>
+              <span id="adv-gear" class="adv-gear">P</span>
+            </div>
           </div>
-          <canvas id="radar-canvas" width="168" height="196"></canvas>
-        </div>
+          <div class="advisor-body">
+            <div class="advisor-info">
+              <ul class="criteria-list">
+                <li id="crit-wheels"><span class="crit-dot"></span> 4 Wheels In</li>
+                <li id="crit-angle"><span class="crit-dot"></span> Aligned <span id="crit-angle-val">0°</span></li>
+                <li id="crit-stop"><span class="crit-dot"></span> Stopped</li>
+                <li id="crit-park"><span class="crit-dot"></span> Gear in P</li>
+              </ul>
+
+              <div id="sensor-bars" class="sensor-bars">
+                <div class="sensor-row" title="Front Parking Sensors">
+                  <span class="s-label">F</span>
+                  <span class="s-bar" data-zone="0"></span>
+                  <span class="s-bar" data-zone="1"></span>
+                  <span class="s-bar" data-zone="2"></span>
+                  <span class="s-bar" data-zone="3"></span>
+                </div>
+                <div class="sensor-row" title="Rear Parking Sensors">
+                  <span class="s-label">R</span>
+                  <span class="s-bar" data-zone="4"></span>
+                  <span class="s-bar" data-zone="5"></span>
+                  <span class="s-bar" data-zone="6"></span>
+                  <span class="s-bar" data-zone="7"></span>
+                </div>
+              </div>
+
+              <div id="hud-hint" class="criteria-hint"></div>
+            </div>
+
+            <div id="radar-card" class="advisor-radar">
+              <div class="radar-mini-head">
+                <span>GPS</span>
+                <span id="radar-mode-tag">ASSIST</span>
+              </div>
+              <canvas id="radar-canvas" width="168" height="196"></canvas>
+            </div>
+          </div>
+        </aside>
 
         <!-- Glance / Camera Mode Pills -->
         <div class="cam-strip" aria-label="Camera and glance controls">
@@ -163,10 +189,10 @@
           </div>
 
           <div class="menu-options-row">
-            <label class="toggle-pill">
-              <input type="checkbox" id="menu-rhd-toggle" checked />
-              <span>Right-Hand Drive (RHD)</span>
-            </label>
+            <div class="drive-side-switch" role="group" aria-label="Driving side">
+              <button type="button" id="menu-rhd-btn" class="seg-btn active" aria-pressed="true">英式右軚 RHD · UK/HK</button>
+              <button type="button" id="menu-lhd-btn" class="seg-btn" aria-pressed="false">歐式左軚 LHD · EU</button>
+            </div>
             <label class="toggle-pill">
               <input type="checkbox" id="menu-hardcore-toggle" />
               <span>Realistic / Hardcore (No Radar)</span>

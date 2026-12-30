@@ -226,15 +226,74 @@ export function createLicensePlateTexture(text = 'HK 8821', bg = '#f8fafc', fg =
   return tex;
 }
 
+export function createBumpTexture(repeatX = 10, repeatY = 10, grain = 0.5, slabs = false) {
+  const size = 256;
+  const c = makeCanvas(size, size);
+  const ctx = c.getContext('2d');
+  const rand = seeded(slabs ? 707 : 606);
+
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+
+  const count = Math.floor(14000 * grain);
+  for (let i = 0; i < count; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const v = 90 + Math.floor(rand() * 88);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(x, y, rand() < 0.7 ? 1.5 : 2.5, rand() < 0.7 ? 1.5 : 2.5);
+  }
+
+  if (slabs) {
+    ctx.strokeStyle = '#383838';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, size / 2);
+    ctx.lineTo(size, size / 2);
+    ctx.moveTo(size / 2, 0);
+    ctx.lineTo(size / 2, size);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+export function createBrushedMetalTexture() {
+  const c = makeCanvas(256, 64);
+  const ctx = c.getContext('2d');
+  const rand = seeded(808);
+  ctx.fillStyle = '#9aa3af';
+  ctx.fillRect(0, 0, 256, 64);
+  for (let y = 0; y < 64; y++) {
+    const v = 135 + Math.floor(rand() * 38);
+    ctx.fillStyle = `rgba(${v},${v + 2},${v + 6},0.45)`;
+    ctx.fillRect(0, y, 256, 1);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function createTextureBundle() {
   return {
     asphalt: createAsphaltTexture(12, 12),
+    asphaltBump: createBumpTexture(12, 12, 0.9, false),
     concrete: createConcreteFloorTexture(9, 9, false),
     concreteDark: createConcreteFloorTexture(9, 9, true),
+    concreteBump: createBumpTexture(9, 9, 0.45, true),
     hazard: createHazardStripeTexture(1, 2, false),
     hazardRed: createHazardStripeTexture(2, 1, true),
     wallGarage: createWallTexture('#8a919b', '#4d5560', '#f5b800'),
     wallHK: createWallTexture('#9aa09a', '#266858', '#facc15'),
+    leatherBump: createBumpTexture(6, 6, 0.7, false),
+    brushedMetal: createBrushedMetalTexture(),
   };
 }
 
@@ -292,13 +351,13 @@ export class DashboardCluster {
     ctx.fillText('READY', w / 2 + 28, 26);
     ctx.restore();
 
-    // Left dial: Speedometer (0–40 km/h scaled for parking clarity)
+    // Left dial: Speedometer (ETS2 warm amber accent, 0–20 km/h scaled for parking precision)
     const speedKmh = Math.abs(state.speed) * 3.6;
-    this._drawGauge(ctx, 108, 106, 62, speedKmh / 35, Math.round(speedKmh).toString(), 'km/h', '#38bdf8');
+    this._drawGauge(ctx, 108, 106, 62, speedKmh / 18, speedKmh < 10 ? speedKmh.toFixed(1) : Math.round(speedKmh).toString(), 'km/h', '#f59e0b');
 
     // Right dial: RPM / Power (800–5000 RPM)
     const rpmNorm = Math.max(0, Math.min(1, (state.rpm - 700) / 4300));
-    this._drawGauge(ctx, w - 108, 106, 62, rpmNorm, (state.rpm / 1000).toFixed(1), 'x1k RPM', rpmNorm > 0.72 ? '#f97316' : '#a78bfa');
+    this._drawGauge(ctx, w - 108, 106, 62, rpmNorm, (state.rpm / 1000).toFixed(1), 'x1k RPM', rpmNorm > 0.72 ? '#ef4444' : '#38bdf8');
 
     // Center gear indicator (P / R / N / D)
     const gears = ['P', 'R', 'N', 'D'];
