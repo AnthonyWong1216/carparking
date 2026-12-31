@@ -468,19 +468,21 @@ export class CockpitRig {
     this.interiorGroup.add(roof);
 
     // --- Center Interior Rearview Mirror (housing & glass rotate together!) ---
-    const rvStem = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.011, 0.11, 10), housingMat);
-    rvStem.position.set(0, 1.44, -1.96);
+    const rvStem = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.011, 0.14, 10), housingMat);
+    rvStem.position.set(0, 1.425, -1.90);
     this.interiorGroup.add(rvStem);
 
     this.rearviewPivot = new THREE.Group();
-    this.rearviewPivot.position.set(0, 1.385, -1.96);
+    // Hang the mirror below and cabin-side of the windshield header.
+    this.rearviewPivot.position.set(0, 1.35, -1.90);
     const rvFrame = createAerodynamicMirrorHousing(housingMat, 0.39, 0.125, 0.032);
     this.rearviewPivot.add(rvFrame);
 
     this.rearviewMat = new THREE.MeshBasicMaterial({ color: '#111827', toneMapped: false });
     this.rearviewMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.352, 0.102), this.rearviewMat);
-    // rvFrame has depth 0.032 with bevel 0.016 (outer front at +0.032), so place glass cleanly at +0.036
-    this.rearviewMesh.position.set(0, 0, 0.036);
+    // The extrusion has a minimum core depth, so its bevel can extend beyond the requested depth.
+    rvFrame.geometry.computeBoundingBox();
+    this.rearviewMesh.position.z = rvFrame.geometry.boundingBox.max.z + 0.005;
     this.rearviewPivot.add(this.rearviewMesh);
     this.interiorGroup.add(this.rearviewPivot);
 

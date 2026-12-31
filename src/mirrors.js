@@ -142,8 +142,14 @@ export class MirrorAndBackupSystem {
     // Update mirror cameras
     // Center rearview mirror (looking straight back along +Z)
     this._placeLocalCamera(this.centerCam, vehicle, 0, 1.36, -0.35, 0, 1.05, 16);
+    // The center camera is inside the car: skip the player's shell for an unobstructed rear view.
+    // Restore it before the F2 passes, which intentionally show the flanks of the car.
+    const exterior = this.cockpit.exteriorGroup;
+    const wasExteriorVisible = exterior.visible;
+    exterior.visible = false;
     this.renderer.setRenderTarget(this.centerRT);
     this.renderer.render(this.scene, this.centerCam);
+    exterior.visible = wasExteriorVisible;
 
     // F2 HUD mirrors (angled down & outward to show the rear wheel, curb and bay lines).
     if (showHudMirrors && (forceBothSideBlit || this._frameCount % 2 === 0)) {
