@@ -352,3 +352,13 @@ LEVELS.push(
     { x: -5.67827, z: -11.89135, theta: 0.32531, trailerTheta: 0.20717 }, 4.2, Math.PI / 6,
     '跟 T-03 斜線對正車頭同拖卡。角度太大時掛 D 拉直，再倒車。'),
 );
+
+// Tractor starts across the loading lane, with the trailer already tipped toward the bay.
+const perpendicularDock = truckLevel(10, '90° 倒車入庫 · Perpendicular Dock', '橫向通道倒入垂直貨台 · 90° reverse', 'Master',
+  { x: -13.8, z: -11.5, theta: Math.PI / 2, trailerTheta: 1.27371 }, 4.8, 0,
+  '沿橫向通道慢慢倒車，用側鏡睇實拖卡尾。反軚跟入 T-04，兩截車都對正後停定掛 P。');
+perpendicularDock.parTime = 115;
+perpendicularDock.markings.push({ type: 'lane_dash', x1: -20, z1: -13.8, x2: 20, z2: -13.8 });
+perpendicularDock.obstacles.push({ type: 'wall', x: 0, z: 16.6, w: 8.0, l: 0.55, height: 2.3 });
+perpendicularDock.signs = [{ x: 0, z: 16.23, angle: Math.PI, title: 'DOCK 04 · 貨台', subtitle: '90° REVERSE ONLY', bg: '#172554', accent: '#fbbf24' }];
+LEVELS.push(perpendicularDock);

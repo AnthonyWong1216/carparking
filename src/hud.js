@@ -1,5 +1,5 @@
 import { STORAGE_KEY, STEERING } from './config.js';
-import { LEVELS } from './levels.js?v=16';
+import { LEVELS } from './levels.js?v=19';
 
 export function formatTime(sec) {
   const m = Math.floor(sec / 60);

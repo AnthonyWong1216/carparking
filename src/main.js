@@ -3,7 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { LEVELS } from './levels.js?v=16';
+import { LEVELS } from './levels.js?v=19';
 import { createTextureBundle } from './textures.js';
 import { VehiclePhysics, evaluateParking } from './physics.js?v=16';
 import { buildLevelScene } from './scene.js?v=7';
@@ -14,9 +14,9 @@ import { TruckRig } from './truck.js?v=18';
 import { RIG_CENTER_Z } from './truckConfig.js';
 import { SoundEngine } from './audio.js';
 import { InputController } from './controls.js?v=7';
-import { HudManager, saveProgress } from './hud.js?v=17';
+import { HudManager, saveProgress } from './hud.js?v=19';
 import { AutoParkDemo } from './autopilot.js?v=7';
-import { TruckParkingDemo } from './truckDemo.js?v=17';
+import { TruckParkingDemo } from './truckDemo.js?v=19';
 import { RealisticAssetManager } from './assets.js?v=7';
 
 class GameApp {

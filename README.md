@@ -16,7 +16,7 @@ A 100% static, zero-backend, browser-based 3D parking simulator played from the 
 - **Mobile & desktop controls**: keyboard + interactive on-screen steering wheel, pedals, shifter, and glance pills.
 - **Web Audio API sound effects**: engine idle/rev, turn-signal relay tick, ultrasonic sensor beeps, collision thud, gear shift click, and win chime (with mute toggle).
 - **Local progress persistence**: saves earned stars and best times per level in `localStorage`.
-- **Truck & Trailer Series**: scroll below the sports-car levels for three freight-yard challenges (straight reverse, offset dock, and angled dock), each with a playable parking demo. Truck mode shares the detailed first-person car cockpit and uses the trailer-tail feed for the center mirror. The trailer pivots independently, and both bodies must fit in the bay before shifting to `P`. Use `C` for exterior views and select `R` to see the trailer-tail camera in Assist mode.
+- **Truck & Trailer Series**: scroll below the sports-car levels for four freight-yard challenges (straight reverse, offset dock, angled dock, and 90° perpendicular dock), each with a playable parking demo. Truck mode shares the detailed first-person car cockpit and uses the trailer-tail feed for the center mirror. The trailer pivots independently, and both bodies must fit in the bay before shifting to `P`. Use `C` for exterior views and select `R` to see the trailer-tail camera in Assist mode.
 
 ## Controls
 | Action | Key / Control |
