@@ -333,43 +333,17 @@ export class CockpitRig {
     this.handbrakeGroup.add(hbBtn);
     this.interiorGroup.add(this.handbrakeGroup);
 
-    // --- Center Floating Touchscreen Infotainment (angled subtly toward driver) ---
-    this.screenGroup = new THREE.Group();
-    this.screenGroup.position.set(0, 0.96, -1.75);
-    this.screenGroup.rotation.x = -0.10;
-    const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.255, 0.024), glossPianoMat);
-    this.screenGroup.add(bezel);
-    const bezelEdge = new THREE.Mesh(new THREE.BoxGeometry(0.408, 0.262, 0.014), trimMat);
-    bezelEdge.position.z = -0.006;
-    this.screenGroup.add(bezelEdge);
-
-    this.backupScreenMat = new THREE.MeshBasicMaterial({ color: '#111827', toneMapped: false });
-    this.backupScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.365, 0.222), this.backupScreenMat);
-    this.backupScreen.position.z = 0.014;
-    this.screenGroup.add(this.backupScreen);
-    this.interiorGroup.add(this.screenGroup);
-
-    // --- Driver-Side Movable Rig (binnacle + cluster + wheel + column + stalks) ---
+    // --- Driver-Side Movable Rig (low-profile cluster + wheel + column + stalks, no obstructing hood/pad) ---
     this.driverPod = new THREE.Group();
     this.interiorGroup.add(this.driverPod);
 
-    // Curved arching binnacle hood over digital instrument cluster (axis along Z, open toward driver)
-    const binGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.22, 24, 1, true, -Math.PI / 2, Math.PI);
-    binGeo.rotateX(-Math.PI / 2);
-    binGeo.scale(1.05, 0.50, 1.0);
-    const binMat = dashUpperMat.clone();
-    binMat.side = THREE.DoubleSide;
-    const binnacleHood = new THREE.Mesh(binGeo, binMat);
-    binnacleHood.position.set(0, 0.915, -1.90);
-    this.driverPod.add(binnacleHood);
-
-    // Live CanvasTexture instrument cluster
+    // Live CanvasTexture instrument cluster tucked cleanly inside the dash cowl
     this.clusterMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.365, 0.126),
+      new THREE.PlaneGeometry(0.34, 0.105),
       new THREE.MeshBasicMaterial({ map: this.cluster.texture, toneMapped: false })
     );
-    this.clusterMesh.position.set(0, 0.945, -1.825);
-    this.clusterMesh.rotation.x = -0.11;
+    this.clusterMesh.position.set(0, 0.895, -1.79);
+    this.clusterMesh.rotation.x = -0.14;
     this.driverPod.add(this.clusterMesh);
 
     // Steering column shroud
@@ -566,9 +540,6 @@ export class CockpitRig {
     // Handbrake lever moves to driver side of center console
     this.handbrakeGroup.position.x = side * 0.105;
 
-    // Center infotainment screen subtly angles toward the active driver seat
-    this.screenGroup.rotation.y = -side * 0.075;
-
     // Rearview mirror housing AND glass pivot together toward driver (no clipping!)
     this.rearviewPivot.rotation.y = -side * 0.12;
     this.leftMirrorHousing.rotation.y = this.isRHD ? 0.32 : 0.22;
@@ -617,7 +588,7 @@ export class CockpitRig {
       this.rightMirrorMat.color.set('#ffffff');
       this.rightMirrorMat.needsUpdate = true;
     }
-    if (backup) {
+    if (backup && this.backupScreenMat) {
       this.backupScreenMat.map = backup;
       this.backupScreenMat.color.set('#ffffff');
       this.backupScreenMat.needsUpdate = true;
@@ -653,10 +624,11 @@ export class CockpitRig {
       const shell = assets.carTemplate.clone(true);
       const sx = VEHICLE.WIDTH / assets.carSize.w;
       const sz = VEHICLE.LENGTH / assets.carSize.l;
-      const sy = (sx + sz) * 0.52;
+      // Match VEHICLE.HEIGHT so the GLB windshield header sits well above driver eye level (1.19m)
+      const sy = VEHICLE.HEIGHT / assets.carSize.h;
       shell.scale.set(sx, sy, sz);
       // Align car geometric center (z = 0 in template) with VEHICLE.CENTER_Z (-1.38)
-      shell.position.set(0, 0.04, VEHICLE.CENTER_Z);
+      shell.position.set(0, 0.0, VEHICLE.CENTER_Z);
 
       const playerPaint = new THREE.MeshPhysicalMaterial({
         color: '#18365c',

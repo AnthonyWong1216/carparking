@@ -7,7 +7,7 @@ import { LEVELS } from './levels.js';
 import { createTextureBundle } from './textures.js';
 import { VehiclePhysics, evaluateParking } from './physics.js?v=7';
 import { buildLevelScene } from './scene.js?v=7';
-import { CockpitRig, getCameraLabel } from './cockpit.js?v=7';
+import { CockpitRig, getCameraLabel } from './cockpit.js?v=8';
 import { MirrorAndBackupSystem } from './mirrors.js';
 import { RadarOverlay } from './radar.js';
 import { SoundEngine } from './audio.js';
