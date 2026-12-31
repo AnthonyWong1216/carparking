@@ -652,6 +652,12 @@ export class CockpitRig {
     this.interiorGroup.visible = visible;
   }
 
+  setTruckView(enabled) {
+    // Reuse the full car cockpit, including its original glass, textures and instruments.
+    // Raise it to truck eye height and move it ahead of the fifth wheel.
+    this.carGroup.scale.set(enabled ? 1.32 : 1, enabled ? 1.95 : 1, enabled ? 1.28 : 1);
+  }
+
   // Hot-swap procedural hood/flanks & steering wheel with real GLB 3D meshes once loaded!
   applyRealisticAssets(assets) {
     if (!assets) return;
@@ -735,8 +741,12 @@ export class CockpitRig {
 
   update(dt, vehicle, nowMs) {
     // Sync player car transform
-    this.carGroup.position.set(vehicle.x, 0, vehicle.z);
+    const outsideTruck = vehicle.trailer && ['hood', 'glance_back'].includes(this.cameraMode);
+    const cabOffset = vehicle.trailer ? -2.18 : 0;
+    this.carGroup.position.set(vehicle.x + Math.sin(vehicle.theta) * cabOffset, 0,
+      vehicle.z + Math.cos(vehicle.theta) * cabOffset);
     this.carGroup.rotation.y = vehicle.theta;
+    this.carGroup.visible = !outsideTruck;
 
     // Rotate steering wheel (+steerAngle = LEFT = CCW = +rotation.z)
     this.steeringWheel.rotation.z = vehicle.steerAngle * STEERING.WHEEL_RATIO;
@@ -794,7 +804,18 @@ export class CockpitRig {
       else if (this.holdGlance > 0) targetYaw = -1.08;
     }
 
-    this.interiorGroup.visible = this.cameraMode !== 'hood';
+    this.interiorGroup.visible = this.cameraMode !== 'hood' && !outsideTruck;
+
+    if (outsideTruck) {
+      const pos = new THREE.Vector3(this.cameraMode === 'hood' ? 9 : -9, 9, 13);
+      pos.applyAxisAngle(THREE.Object3D.DEFAULT_UP, vehicle.theta).add(new THREE.Vector3(vehicle.x, 0, vehicle.z));
+      this.camera.position.lerp(pos, Math.min(1, dt * 14));
+      this.camera.lookAt(vehicle.x, 1.5, vehicle.z);
+      this.camera.fov = 72;
+      this.camera.updateProjectionMatrix();
+      this._snapCameraNext = true;
+      return;
+    }
 
     const t = this._snapCameraNext ? 1 : Math.min(1, dt * 11);
     this._snapCameraNext = false;

@@ -144,7 +144,11 @@ export class MirrorAndBackupSystem {
     this._wasHudVisible = showHudMirrors;
 
     // Update mirror cameras
-    if (!vehicle.trailer) {
+    if (vehicle.trailer) {
+      this._placeTrailerCamera(this.centerCam, vehicle);
+      this.renderer.setRenderTarget(this.centerRT);
+      this.renderer.render(this.scene, this.centerCam);
+    } else {
       // The center camera is inside the car: skip the player's shell for this pass only.
       this._placeLocalCamera(this.centerCam, vehicle, 0, 1.36, -0.35, 0, 1.05, 16);
       const exterior = this.cockpit.exteriorGroup;
@@ -177,8 +181,7 @@ export class MirrorAndBackupSystem {
     // Backup camera + dynamic curved Ackermann reversing guidelines
     if (vehicle.gear === 'R') {
       if (vehicle.trailer) {
-        const rear = { x: vehicle.x, z: vehicle.z, theta: vehicle.trailer.theta };
-        this._placeLocalCamera(this.backupCam, rear, 0, 1.22, TRAILER.REAR_Z + 0.12, 0, 0.12, TRAILER.REAR_Z + 4);
+        this._placeTrailerCamera(this.backupCam, vehicle);
       } else {
         this._placeLocalCamera(this.backupCam, vehicle, 0, 0.88, VEHICLE.REAR_Z + 0.04, 0, 0.08, VEHICLE.REAR_Z + 3.4);
       }
@@ -232,6 +235,11 @@ export class MirrorAndBackupSystem {
     } else {
       this._placeLocalCamera(camera, vehicle, side * 1.08, 1.05, -2.02, side * 2.28, -0.15, 4);
     }
+  }
+
+  _placeTrailerCamera(camera, vehicle) {
+    const rear = { x: vehicle.x, z: vehicle.z, theta: vehicle.trailer.theta };
+    this._placeLocalCamera(camera, rear, 0, 1.22, TRAILER.REAR_Z + 0.12, 0, 0.12, TRAILER.REAR_Z + 4);
   }
 
   _drawIdleInfotainment(ctx, w, h, vehicle, levelName) {

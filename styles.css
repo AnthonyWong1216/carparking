@@ -867,6 +867,8 @@ body,
   scroll-margin-top: 20px;
 }
 .truck-series h2, .truck-series-link { color: #fbbf24; }
+.truck-level-actions { display: grid; align-content: start; gap: 8px; min-width: 0; }
+.truck-level-actions .demo-launch-btn { justify-content: center; }
 .truck-series-link {
   padding: 6px 12px;
   border: 1px solid var(--border);

@@ -66,7 +66,7 @@ export class HudManager {
     this._sensorBarEls = Array.from(document.querySelectorAll('.s-bar'));
   }
 
-  renderLevelGrid(onPickLevel) {
+  renderLevelGrid(onPickLevel, onDemo) {
     const progress = loadProgress();
     this.levelGrid.innerHTML = '';
     this.truckLevelGrid.innerHTML = '';
@@ -88,7 +88,20 @@ export class HudManager {
         </div>
       `;
       btn.addEventListener('click', () => onPickLevel(lvl.id));
-      (lvl.series === 'truck' ? this.truckLevelGrid : this.levelGrid).appendChild(btn);
+      if (lvl.series === 'truck') {
+        const actions = document.createElement('div');
+        actions.className = 'truck-level-actions';
+        const demo = document.createElement('button');
+        demo.type = 'button';
+        demo.className = 'demo-launch-btn';
+        demo.textContent = '🤖 睇泊車示範';
+        demo.setAttribute('aria-label', `${lvl.target.label} 睇泊車示範`);
+        demo.addEventListener('click', () => onDemo(lvl.id));
+        actions.append(btn, demo);
+        this.truckLevelGrid.appendChild(actions);
+      } else {
+        this.levelGrid.appendChild(btn);
+      }
     });
   }
 
@@ -109,8 +122,6 @@ export class HudManager {
     document.getElementById('hud-hint').textContent = level.hint;
     const truck = level.series === 'truck';
     document.getElementById('crit-fit-label').textContent = truck ? 'Whole Rig In' : '4 Wheels In';
-    this.demoBtn.classList.toggle('hidden', truck);
-    document.getElementById('btn-win-demo').classList.toggle('hidden', truck);
     document.querySelector('.cam-pill[data-cam="glance_back"]').textContent = truck ? 'Ext. Left' : 'Rear';
     document.querySelector('.cam-pill[data-cam="hood"]').textContent = truck ? 'Ext. Right' : 'Hood';
   }

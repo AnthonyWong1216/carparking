@@ -7,15 +7,16 @@ import { LEVELS } from './levels.js?v=16';
 import { createTextureBundle } from './textures.js';
 import { VehiclePhysics, evaluateParking } from './physics.js?v=16';
 import { buildLevelScene } from './scene.js?v=7';
-import { CockpitRig, getCameraLabel } from './cockpit.js?v=15';
-import { MirrorAndBackupSystem } from './mirrors.js?v=16';
+import { CockpitRig, getCameraLabel } from './cockpit.js?v=17';
+import { MirrorAndBackupSystem } from './mirrors.js?v=17';
 import { RadarOverlay } from './radar.js?v=16';
-import { TruckRig } from './truck.js';
+import { TruckRig } from './truck.js?v=17';
 import { RIG_CENTER_Z } from './truckConfig.js';
 import { SoundEngine } from './audio.js';
 import { InputController } from './controls.js?v=7';
-import { HudManager, saveProgress } from './hud.js?v=16';
+import { HudManager, saveProgress } from './hud.js?v=17';
 import { AutoParkDemo } from './autopilot.js?v=7';
+import { TruckParkingDemo } from './truckDemo.js?v=17';
 import { RealisticAssetManager } from './assets.js?v=7';
 
 class GameApp {
@@ -49,7 +50,7 @@ class GameApp {
     this.assets = new RealisticAssetManager();
     this.vehicle = new VehiclePhysics();
     this.cockpit = new CockpitRig(this.scene, this.camera, this.textures);
-    this.truck = new TruckRig(this.scene, this.camera);
+    this.truck = new TruckRig(this.scene);
     this.mirrors = new MirrorAndBackupSystem(
       this.renderer,
       this.scene,
@@ -58,11 +59,12 @@ class GameApp {
       document.getElementById('hud-left-mirror-canvas'),
       document.getElementById('hud-right-mirror-canvas')
     );
-    this.truck.setMirrorTextures({ left: this.mirrors.leftRT.texture, right: this.mirrors.rightRT.texture });
     this.radar = new RadarOverlay(document.getElementById('radar-canvas'));
     this.audio = new SoundEngine();
     this.hud = new HudManager();
-    this.demo = new AutoParkDemo();
+    this.carDemo = new AutoParkDemo();
+    this.truckDemo = new TruckParkingDemo();
+    this.demo = this.carDemo;
     this._usedDemoThisRun = false;
     this._demoGraceSec = 0;
 
@@ -133,7 +135,7 @@ class GameApp {
         this.hud.showToast('✨ 高清真車模型與 HDRI 環境光已載入', 1800);
       }
     });
-    this.hud.renderLevelGrid((id) => this.startLevel(id));
+    this.renderLevelMenu();
     this.hud.updateModes({ isRHD: this.isRHD, hardcore: this.hardcore, muted: this.audio.muted });
     this.hud.showMenu();
 
@@ -194,7 +196,7 @@ class GameApp {
       this.audio.unlock();
       this.stopDemo(false);
       this.phase = 'menu';
-      this.hud.renderLevelGrid((id) => this.startLevel(id));
+      this.renderLevelMenu();
       this.hud.showMenu();
     });
     document.getElementById('btn-drive-side').addEventListener('click', () => {
@@ -257,7 +259,7 @@ class GameApp {
     });
     document.getElementById('btn-win-menu').addEventListener('click', () => {
       this.phase = 'menu';
-      this.hud.renderLevelGrid((id) => this.startLevel(id));
+      this.renderLevelMenu();
       this.hud.showMenu();
     });
 
@@ -266,9 +268,13 @@ class GameApp {
     });
     document.getElementById('btn-fail-menu').addEventListener('click', () => {
       this.phase = 'menu';
-      this.hud.renderLevelGrid((id) => this.startLevel(id));
+      this.renderLevelMenu();
       this.hud.showMenu();
     });
+  }
+
+  renderLevelMenu() {
+    this.hud.renderLevelGrid((id) => this.startLevel(id), (id) => this.startDemo(id));
   }
 
   setDriveSide(isRHD) {
@@ -300,9 +306,9 @@ class GameApp {
     );
     const isTruck = lvl.series === 'truck';
     this.vehicle.reset(lvl.spawn, isTruck);
-    this.cockpit.carGroup.visible = !isTruck;
+    this.cockpit.setTruckView(isTruck);
     this.truck.setActive(isTruck);
-    this.mirrors.cockpit = isTruck ? this.truck : this.cockpit;
+    this.demo = isTruck ? this.truckDemo : this.carDemo;
     this.mirrors.invalidateSideViews();
     this.cockpit.setCameraMode('cockpit');
     this.cockpit._snapCameraNext = true;
@@ -324,14 +330,15 @@ class GameApp {
   }
 
   startDemo(levelId) {
-    if (LEVELS.find((level) => level.id === levelId)?.series === 'truck') return;
     this.audio.unlock();
     this.controls.clearInput();
+    this.demo.stop();
     this.loadLevel(levelId);
     this.phase = 'playing';
     this._usedDemoThisRun = true;
     this._demoGraceSec = 0.45;
-    this.demo.start(this.currentLevel.id);
+    const truck = this.currentLevel.series === 'truck';
+    this.demo.start(truck ? this.currentLevel : this.currentLevel.id);
     this.hud.showGame(this.currentLevel);
     this.hud.updateModes({ isRHD: this.isRHD, hardcore: this.hardcore, muted: this.audio.muted });
     this.hud.updateDemoState(true, this.demo.caption);
@@ -432,6 +439,7 @@ class GameApp {
             steerHold: true,
           };
           this.hud.updateDemoState(this.demo.active, this.demo.caption);
+          if (this.demo.failed) this.hud.showToast('示範未能完成 · 撳 Demo 再試', 2400);
         }
       }
 
@@ -491,8 +499,8 @@ class GameApp {
     }
 
     // Update cockpit, cluster, camera rig
-    if (this.vehicle.trailer) this.truck.update(this.vehicle, this.cockpit, dt);
-    else this.cockpit.update(dt, this.vehicle, nowMs);
+    this.cockpit.update(dt, this.vehicle, nowMs);
+    if (this.vehicle.trailer) this.truck.update(this.vehicle, !this.cockpit.carGroup.visible);
 
     // Render live mirrors & backup camera (with dynamic Ackermann lines)
     this.mirrors.render(this.vehicle, this.hardcore, this.currentLevel.name, this.phase === 'playing');
