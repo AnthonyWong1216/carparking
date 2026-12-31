@@ -550,8 +550,8 @@ export class CockpitRig {
     // Rearview mirror housing AND glass pivot together toward driver (no clipping!)
     this.rearviewPivot.rotation.y = -side * 0.12;
     if (this._hasGlbMirrors) {
-      this.leftMirrorHousing.rotation.y = 0.10;
-      this.rightMirrorHousing.rotation.y = -0.10;
+      this.leftMirrorHousing.rotation.y = 0.14;
+      this.rightMirrorHousing.rotation.y = -0.14;
     } else {
       this.leftMirrorHousing.rotation.y = this.isRHD ? 0.32 : 0.22;
       this.rightMirrorHousing.rotation.y = this.isRHD ? -0.22 : -0.32;
@@ -692,13 +692,15 @@ export class CockpitRig {
         const posAttr = bodyMesh.geometry.attributes.position;
         const v = new THREE.Vector3();
 
+        // Note: carSize.w (1.94m) includes the mirrors, so scaled mirror tips sit at |x| = 0.91m
+        // and each mirror cup spans |x| ~ 0.77..0.91m, y ~ 0.94..1.24m.
         const leftBox = new THREE.Box3();
         const rightBox = new THREE.Box3();
         for (let i = 0; i < posAttr.count; i++) {
           v.fromBufferAttribute(posAttr, i).applyMatrix4(mToCar);
-          if (v.y > 0.78 && v.z > -2.35 && v.z < -1.35) {
-            if (v.x < -0.90) leftBox.expandByPoint(v);
-            else if (v.x > 0.90) rightBox.expandByPoint(v);
+          if (v.y > 0.94 && v.y < 1.24 && v.z > -2.15 && v.z < -1.45) {
+            if (v.x < -0.77) leftBox.expandByPoint(v);
+            else if (v.x > 0.77) rightBox.expandByPoint(v);
           }
         }
 
@@ -725,25 +727,26 @@ export class CockpitRig {
           return geo;
         };
 
-        const fitGlass = (box, housingGroup, glassMesh, sideSign) => {
+        const fitGlass = (box, housingGroup, glassMesh) => {
           if (box.isEmpty()) return;
           const szB = new THREE.Vector3();
           const cB = new THREE.Vector3();
           box.getSize(szB);
           box.getCenter(cB);
-          const gw = Math.max(0.14, szB.x * 0.86);
-          const gh = Math.max(0.09, szB.y * 0.72);
-          housingGroup.position.set(cB.x - sideSign * 0.01, cB.y, box.max.z - 0.012);
+          const gw = Math.max(0.14, szB.x * 0.88);
+          const gh = Math.max(0.095, szB.y * 0.78);
+          // Place flush inside the rear-facing mirror cup opening (+Z faces driver)
+          housingGroup.position.set(cB.x, cB.y, box.max.z - 0.014);
           glassMesh.geometry.dispose();
           glassMesh.geometry = makeRoundedGlass(gw, gh);
-          glassMesh.position.set(0, 0, 0.004);
+          glassMesh.position.set(0, 0, 0.002);
         };
 
-        fitGlass(leftBox, this.leftMirrorHousing, this.leftMirrorMesh, -1);
-        fitGlass(rightBox, this.rightMirrorHousing, this.rightMirrorMesh, 1);
+        fitGlass(leftBox, this.leftMirrorHousing, this.leftMirrorMesh);
+        fitGlass(rightBox, this.rightMirrorHousing, this.rightMirrorMesh);
         this._hasGlbMirrors = true;
-        this.leftMirrorHousing.rotation.y = 0.10;
-        this.rightMirrorHousing.rotation.y = -0.10;
+        this.leftMirrorHousing.rotation.y = 0.14;
+        this.rightMirrorHousing.rotation.y = -0.14;
       }
     }
   }
