@@ -3,7 +3,7 @@
 A 100% static, zero-backend, browser-based 3D parking simulator played from the driver's seat. Built with pure HTML5, CSS3, ES Module JavaScript, and Three.js (via ES module importmap), with procedural canvas textures and Web Audio API sound synthesis.
 
 ## Features
-- **First-person interior cockpit view** with RHD (default) and toggleable LHD layouts, rotating steering wheel, live instrument cluster (speed, RPM, gear, blinkers, handbrake), a live center rearview mirror, and front hood reference. The F2-style displays in the top corners show the live left and right views; the car's side mirror housings do not display the feeds.
+- **First-person interior cockpit view** with RHD (default) and toggleable LHD layouts, rotating steering wheel, live instrument cluster (speed, RPM, gear, blinkers, handbrake), live center and side mirrors, and front hood reference. The F2-style displays in the top corners also show the live left and right views.
 - **Secondary camera & glance views**: left/right/rear shoulder checks, hood/bumper cam, free mouse/touch glance drag, and toggleable top-down PIP parking sensor radar (hidden in **Hardcore / Realistic** mode).
 - **Ackermann steering physics**: automatic transmission creep in `D`/`R`, smooth braking & handbrake, speed-sensitive self-centering steering, turning radius limits, 2D SAT collision with gentle bounce/damage meter (no instant freeze), and 8-zone ultrasonic parking sensors with audio beep cadence + dynamic reversing guidelines in `R`.
 - **6 progressive parking scenarios**:

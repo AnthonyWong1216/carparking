@@ -31,9 +31,8 @@ export class MirrorAndBackupSystem {
     this.hudRightMirrorCtx = hudRightMirrorCanvas ? hudRightMirrorCanvas.getContext('2d') : null;
 
     this.centerRT = createMirrorTarget(360, 128);
-    // The F2 HUD compositor flips the pixels itself; this target is never mapped onto the car.
-    this.sideRT = new THREE.WebGLRenderTarget(SIDE_MIRROR_W, SIDE_MIRROR_H);
-    this.sideRT.texture.colorSpace = THREE.SRGBColorSpace;
+    this.leftRT = createMirrorTarget(SIDE_MIRROR_W, SIDE_MIRROR_H);
+    this.rightRT = createMirrorTarget(SIDE_MIRROR_W, SIDE_MIRROR_H);
     this.backupRT = new THREE.WebGLRenderTarget(384, 232, {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
@@ -68,6 +67,8 @@ export class MirrorAndBackupSystem {
 
     this.cockpit.setMirrorTextures({
       center: this.centerRT.texture,
+      left: this.leftRT.texture,
+      right: this.rightRT.texture,
       backup: this.dashTex,
     });
 
@@ -151,19 +152,20 @@ export class MirrorAndBackupSystem {
     this.renderer.render(this.scene, this.centerCam);
     exterior.visible = wasExteriorVisible;
 
-    // F2 HUD mirrors (angled down & outward to show the rear wheel, curb and bay lines).
-    if (showHudMirrors && (forceBothSideBlit || this._frameCount % 2 === 0)) {
+    // Share each rear-facing camera between its shaped glass and F2 canvas.
+    // The glass is inside interiorGroup, already hidden to prevent texture feedback.
+    if ((wasInteriorVisible || showHudMirrors) && (forceBothSideBlit || this._frameCount % 2 === 0)) {
       this._placeLocalCamera(this.leftCam, vehicle, -1.08, 1.05, -2.02, -2.28, -0.15, 4.0);
-      this.renderer.setRenderTarget(this.sideRT);
+      this.renderer.setRenderTarget(this.leftRT);
       this.renderer.render(this.scene, this.leftCam);
-      this._blitMirroredRT(this.sideRT, this.hudLeftMirrorCanvas, this.hudLeftMirrorCtx);
+      if (showHudMirrors) this._blitMirroredRT(this.leftRT, this.hudLeftMirrorCanvas, this.hudLeftMirrorCtx);
     }
 
-    if (showHudMirrors && (forceBothSideBlit || this._frameCount % 2 === 1)) {
+    if ((wasInteriorVisible || showHudMirrors) && (forceBothSideBlit || this._frameCount % 2 === 1)) {
       this._placeLocalCamera(this.rightCam, vehicle, 1.08, 1.05, -2.02, 2.28, -0.15, 4.0);
-      this.renderer.setRenderTarget(this.sideRT);
+      this.renderer.setRenderTarget(this.rightRT);
       this.renderer.render(this.scene, this.rightCam);
-      this._blitMirroredRT(this.sideRT, this.hudRightMirrorCanvas, this.hudRightMirrorCtx);
+      if (showHudMirrors) this._blitMirroredRT(this.rightRT, this.hudRightMirrorCanvas, this.hudRightMirrorCtx);
     }
 
     // Restore interior visibility

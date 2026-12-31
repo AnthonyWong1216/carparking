@@ -3,6 +3,59 @@ import { VEHICLE, STEERING, lerp, clamp } from './config.js';
 import { DashboardCluster } from './textures.js';
 import { createAerodynamicMirrorHousing } from './carBuilder.js?v=7';
 
+function mapMirrorUVs(geometry) {
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox;
+  const { position } = geometry.attributes;
+  const uv = new THREE.Float32BufferAttribute(new Float32Array(position.count * 2), 2);
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, (position.getX(i) - min.x) / (max.x - min.x), (position.getY(i) - min.y) / (max.y - min.y));
+  }
+  geometry.setAttribute('uv', uv);
+}
+
+function createShapedMirrorGlass(housing, material) {
+  const { shapes, options } = housing.geometry.parameters;
+  const geometry = new THREE.ShapeGeometry(shapes, options.curveSegments);
+  geometry.scale(0.94, 0.88, 1);
+  mapMirrorUVs(geometry);
+  const glass = new THREE.Mesh(geometry, material);
+  housing.geometry.computeBoundingBox();
+  glass.position.z = housing.geometry.boundingBox.max.z + 0.002;
+  return glass;
+}
+
+function extractFerrariMirrorGlass(shell, materials) {
+  const chrome = shell.getObjectByName('chrome');
+  if (!chrome?.isMesh) return [];
+
+  // The Ferrari GLB merges both mirror faces with unrelated chrome trim. Keep
+  // only triangles inside the two mirror regions, in normalized car coordinates.
+  shell.updateMatrixWorld(true);
+  const { position } = chrome.geometry.attributes;
+  const index = chrome.geometry.index;
+  const vertices = Array.from({ length: position.count }, (_, i) =>
+    new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(chrome.matrixWorld)
+  );
+  const faces = [[], []];
+  for (let i = 0; i < (index?.count ?? position.count); i += 3) {
+    const triangle = [0, 1, 2].map((j) => vertices[index ? index.getX(i + j) : i + j]);
+    const side = Math.sign(triangle[0].x);
+    if (triangle.every(({ x, y, z }) => side * x > 0.75 && side * x < 0.92 &&
+      y > 0.95 && y < 1.12 && z > -1.85 && z < -1.73)) {
+      for (const { x, y, z } of triangle) faces[side < 0 ? 0 : 1].push(x, y, z);
+    }
+  }
+
+  return faces.flatMap((points, side) => {
+    if (points.length === 0) return [];
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    mapMirrorUVs(geometry);
+    return [new THREE.Mesh(geometry, materials[side])];
+  });
+}
+
 export const CAMERA_MODES = ['cockpit', 'glance_left', 'glance_right', 'glance_back', 'hood'];
 
 const CAMERA_LABELS = {
@@ -479,24 +532,16 @@ export class CockpitRig {
     this.rearviewPivot.add(rvFrame);
 
     this.rearviewMat = new THREE.MeshBasicMaterial({ color: '#111827', toneMapped: false });
-    // Reuse the housing's outline for the glass, inset slightly to leave a visible bezel.
-    const { shapes, options } = rvFrame.geometry.parameters;
-    const glassGeometry = new THREE.ShapeGeometry(shapes, options.curveSegments);
-    glassGeometry.scale(0.94, 0.88, 1);
-    glassGeometry.computeBoundingBox();
-    const { min, max } = glassGeometry.boundingBox;
-    const { position, uv } = glassGeometry.attributes;
-    for (let i = 0; i < uv.count; i++) {
-      uv.setXY(i, (position.getX(i) - min.x) / (max.x - min.x), (position.getY(i) - min.y) / (max.y - min.y));
-    }
-    this.rearviewMesh = new THREE.Mesh(glassGeometry, this.rearviewMat);
-    // Keep the shaped glass just in front of the actual bevel to avoid depth fighting.
-    rvFrame.geometry.computeBoundingBox();
-    this.rearviewMesh.position.z = rvFrame.geometry.boundingBox.max.z + 0.002;
+    this.rearviewMesh = createShapedMirrorGlass(rvFrame, this.rearviewMat);
     this.rearviewPivot.add(this.rearviewMesh);
     this.interiorGroup.add(this.rearviewPivot);
 
     // --- Procedural wing mirror housings (used only until the GLB shell loads) ---
+    this.wingMirrorMaterials = [-1, 1].map(() => new THREE.MeshBasicMaterial({
+      color: '#111827', toneMapped: false, side: THREE.DoubleSide,
+    }));
+    this.glbWingGlass = new THREE.Group();
+    this.interiorGroup.add(this.glbWingGlass);
     this.proceduralMirrorStalks = [];
     [-1, 1].forEach((side) => {
       const stalk = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.042, 0.06), housingMat);
@@ -508,12 +553,14 @@ export class CockpitRig {
 
     this.leftMirrorHousing = new THREE.Group();
     this.leftMirrorHousing.position.set(-1.02, 1.01, -2.20);
-    this.leftMirrorHousing.add(createAerodynamicMirrorHousing(mirrorShellMat, 0.42, 0.26, 0.062));
+    const leftFrame = createAerodynamicMirrorHousing(mirrorShellMat, 0.42, 0.26, 0.062);
+    this.leftMirrorHousing.add(leftFrame, createShapedMirrorGlass(leftFrame, this.wingMirrorMaterials[0]));
     this.interiorGroup.add(this.leftMirrorHousing);
 
     this.rightMirrorHousing = new THREE.Group();
     this.rightMirrorHousing.position.set(1.02, 1.01, -2.20);
-    this.rightMirrorHousing.add(createAerodynamicMirrorHousing(mirrorShellMat, 0.42, 0.26, 0.062));
+    const rightFrame = createAerodynamicMirrorHousing(mirrorShellMat, 0.42, 0.26, 0.062);
+    this.rightMirrorHousing.add(rightFrame, createShapedMirrorGlass(rightFrame, this.wingMirrorMaterials[1]));
     this.interiorGroup.add(this.rightMirrorHousing);
   }
 
@@ -581,12 +628,19 @@ export class CockpitRig {
     this.freePitch = 0;
   }
 
-  setMirrorTextures({ center, backup }) {
+  setMirrorTextures({ center, left, right, backup }) {
     if (center) {
       this.rearviewMat.map = center;
       this.rearviewMat.color.set('#ffffff');
       this.rearviewMat.needsUpdate = true;
     }
+    [left, right].forEach((texture, i) => {
+      if (!texture) return;
+      const material = this.wingMirrorMaterials[i];
+      material.map = texture;
+      material.color.set('#ffffff');
+      material.needsUpdate = true;
+    });
     if (backup && this.backupScreenMat) {
       this.backupScreenMat.map = backup;
       this.backupScreenMat.color.set('#ffffff');
@@ -629,6 +683,13 @@ export class CockpitRig {
       // Align car geometric center (z = 0 in template) with VEHICLE.CENTER_Z (-1.38)
       shell.position.set(0, 0.0, VEHICLE.CENTER_Z);
 
+      // Use the original glass instead of placing a separate plate over each curved housing.
+      this.glbWingGlass.children.forEach((mesh) => mesh.geometry.dispose());
+      this.glbWingGlass.clear();
+      for (const glass of extractFerrariMirrorGlass(shell, this.wingMirrorMaterials)) {
+        this.glbWingGlass.add(glass);
+      }
+
       const playerPaint = new THREE.MeshPhysicalMaterial({
         color: '#18365c',
         metalness: 0.78,
@@ -652,7 +713,6 @@ export class CockpitRig {
         }
       });
 
-      // Retain the GLB housings without overlaying wing camera feeds on the bodywork.
       // Hide the redundant procedural A-pillars and wing mirror housings/stalks.
       if (this.proceduralPillars) {
         this.proceduralPillars.forEach((p) => (p.visible = false));
