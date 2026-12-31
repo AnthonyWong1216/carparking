@@ -479,10 +479,20 @@ export class CockpitRig {
     this.rearviewPivot.add(rvFrame);
 
     this.rearviewMat = new THREE.MeshBasicMaterial({ color: '#111827', toneMapped: false });
-    this.rearviewMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.352, 0.102), this.rearviewMat);
-    // The extrusion has a minimum core depth, so its bevel can extend beyond the requested depth.
+    // Reuse the housing's outline for the glass, inset slightly to leave a visible bezel.
+    const { shapes, options } = rvFrame.geometry.parameters;
+    const glassGeometry = new THREE.ShapeGeometry(shapes, options.curveSegments);
+    glassGeometry.scale(0.94, 0.88, 1);
+    glassGeometry.computeBoundingBox();
+    const { min, max } = glassGeometry.boundingBox;
+    const { position, uv } = glassGeometry.attributes;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, (position.getX(i) - min.x) / (max.x - min.x), (position.getY(i) - min.y) / (max.y - min.y));
+    }
+    this.rearviewMesh = new THREE.Mesh(glassGeometry, this.rearviewMat);
+    // Keep the shaped glass just in front of the actual bevel to avoid depth fighting.
     rvFrame.geometry.computeBoundingBox();
-    this.rearviewMesh.position.z = rvFrame.geometry.boundingBox.max.z + 0.005;
+    this.rearviewMesh.position.z = rvFrame.geometry.boundingBox.max.z + 0.002;
     this.rearviewPivot.add(this.rearviewMesh);
     this.interiorGroup.add(this.rearviewPivot);
 
