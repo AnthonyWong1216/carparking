@@ -242,12 +242,12 @@ export class CockpitRig {
     const dashBody = new THREE.Mesh(dashGeo, dashLeatherMat);
     this.interiorGroup.add(dashBody);
 
-    // Anti-glare stitched upper cowl
+    // Anti-glare stitched upper cowl (extends forward to seal windshield base cleanly)
     const cowlGeo = new THREE.CylinderGeometry(0.14, 0.16, 1.78, 12, 1, false, 0, Math.PI);
     cowlGeo.rotateZ(Math.PI / 2);
-    cowlGeo.scale(1, 0.32, 1.85);
+    cowlGeo.scale(1, 0.30, 2.35);
     const dashTop = new THREE.Mesh(cowlGeo, dashUpperMat);
-    dashTop.position.set(0, 0.865, -1.96);
+    dashTop.position.set(0, 0.865, -2.06);
     this.interiorGroup.add(dashTop);
 
     // Louvered AC vents (outer left/right + center pair) sitting flush on curved dash face
@@ -427,12 +427,14 @@ export class CockpitRig {
     this.driverPod.add(this.steeringWheel);
 
     // --- Tapered A-Pillars, Door Cards, Armrests & Pull Handles ---
+    this.proceduralPillars = [];
     [-1, 1].forEach((side) => {
       const aPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.046, 0.72, 12), pillarMat);
       aPillar.position.set(side * 0.86, 1.18, -2.04);
       aPillar.rotation.x = 0.42;
       aPillar.rotation.z = side * 0.14;
       this.interiorGroup.add(aPillar);
+      this.proceduralPillars.push(aPillar);
 
       // Padded inner door sill + leather armrest + chrome pull handle
       const doorSill = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.24, 1.78), dashLeatherMat);
@@ -509,13 +511,13 @@ export class CockpitRig {
   }
 
   _buildCameraPlaceholder() {
-    // Subtle cabin illumination so leather, trim, and gauges stay crisp inside dark HK garages
-    const cabinLight = new THREE.PointLight('#dbeafe', 1.45, 4.0, 1.4);
-    cabinLight.position.set(0, 1.34, -1.20);
+    // Gentle cabin illumination so steering wheel & leather stay rich dark without Bloom washout
+    const cabinLight = new THREE.PointLight('#dbeafe', 0.65, 3.6, 1.5);
+    cabinLight.position.set(0, 1.32, -1.20);
     this.interiorGroup.add(cabinLight);
 
-    const clusterLight = new THREE.PointLight('#60a5fa', 0.45, 1.4, 2.0);
-    clusterLight.position.set(0, 0.96, -1.62);
+    const clusterLight = new THREE.PointLight('#60a5fa', 0.18, 1.2, 2.0);
+    clusterLight.position.set(0, 0.92, -1.62);
     this.interiorGroup.add(clusterLight);
   }
 
@@ -639,41 +641,24 @@ export class CockpitRig {
         envMapIntensity: 1.45,
       });
 
-      // Hide native LHD interior & glass so our RHD/LHD reversible cockpit & clear windshield stay unobstructed
-      const hideNames = new Set([
-        'glass',
-        'steering_wheel',
-        'steering_carbon',
-        'steering_centre',
-        'steering_column',
-        'steering_leather',
-        'steering_metal',
-        'steering_red_lights',
-        'steering_trim',
-        'leather',
-        'interior_dark',
-        'interior_light',
-        'carpet',
-        'carbon_fibre_trim',
-        'carbon fibre',
-        'wipers',
-      ]);
-
+      // Whitelist ONLY the painted exterior 'body' sheet metal (hood, fenders, flanks).
+      // Hiding all GLB interior trim, LHD gauge pods, chrome bezels, stitching & internal lights prevents clipping!
       shell.traverse((obj) => {
+        if (!obj.isMesh) return;
         const n = (obj.name || '').toLowerCase();
-        if (hideNames.has(n)) {
+        const matName = obj.material?.name || '';
+        if (n === 'body' || matName === 'Body_Color') {
+          obj.visible = true;
+          obj.material = playerPaint;
+        } else {
           obj.visible = false;
-          return;
-        }
-        if (obj.isMesh) {
-          const matName = obj.material?.name || '';
-          if (matName === 'Body_Color' || n === 'body') {
-            obj.material = playerPaint;
-          } else if (matName === 'Glass_Gray') {
-            obj.visible = false;
-          }
         }
       });
+
+      // Hide our redundant procedural A-pillars since the real GLB body already has sculpted A-pillars
+      if (this.proceduralPillars) {
+        this.proceduralPillars.forEach((p) => (p.visible = false));
+      }
 
       // Keep reversible RHD/LHD wiperGroup, replace procedural hood/fenders/flanks with real GLB shell
       const keepWipers = this.wiperGroup;
