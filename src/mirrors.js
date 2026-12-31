@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { VEHICLE, localToWorld } from './config.js';
+import { TRAILER } from './truckConfig.js';
 
 function createMirrorTarget(w, h) {
   const rt = new THREE.WebGLRenderTarget(w, h, {
@@ -125,6 +126,8 @@ export class MirrorAndBackupSystem {
     targetCtx.drawImage(this._sideCanvas, 0, 0, targetCanvas.width, targetCanvas.height);
   }
 
+  invalidateSideViews() { this._wasHudVisible = false; }
+
   render(vehicle, hardcoreMode, levelName = '', showHudMirrors = true) {
     this._frameCount += 1;
     const prevRT = this.renderer.getRenderTarget();
@@ -135,34 +138,34 @@ export class MirrorAndBackupSystem {
     this.cockpit.setInteriorVisible(false);
 
     // Hide reverse guide lines while rendering rearview mirror for cleaner reflection
-    this.guideGroup.visible = !hardcoreMode && vehicle.gear === 'R';
+    this.guideGroup.visible = !vehicle.trailer && !hardcoreMode && vehicle.gear === 'R';
 
     const forceBothSideBlit = showHudMirrors && (!this._wasHudVisible || this._frameCount < 3);
     this._wasHudVisible = showHudMirrors;
 
     // Update mirror cameras
-    // Center rearview mirror (looking straight back along +Z)
-    this._placeLocalCamera(this.centerCam, vehicle, 0, 1.36, -0.35, 0, 1.05, 16);
-    // The center camera is inside the car: skip the player's shell for an unobstructed rear view.
-    // Restore it before the F2 passes, which intentionally show the flanks of the car.
-    const exterior = this.cockpit.exteriorGroup;
-    const wasExteriorVisible = exterior.visible;
-    exterior.visible = false;
-    this.renderer.setRenderTarget(this.centerRT);
-    this.renderer.render(this.scene, this.centerCam);
-    exterior.visible = wasExteriorVisible;
+    if (!vehicle.trailer) {
+      // The center camera is inside the car: skip the player's shell for this pass only.
+      this._placeLocalCamera(this.centerCam, vehicle, 0, 1.36, -0.35, 0, 1.05, 16);
+      const exterior = this.cockpit.exteriorGroup;
+      const wasExteriorVisible = exterior.visible;
+      exterior.visible = false;
+      this.renderer.setRenderTarget(this.centerRT);
+      this.renderer.render(this.scene, this.centerCam);
+      exterior.visible = wasExteriorVisible;
+    }
 
     // Share each rear-facing camera between its shaped glass and F2 canvas.
     // The glass is inside interiorGroup, already hidden to prevent texture feedback.
     if ((wasInteriorVisible || showHudMirrors) && (forceBothSideBlit || this._frameCount % 2 === 0)) {
-      this._placeLocalCamera(this.leftCam, vehicle, -1.08, 1.05, -2.02, -2.28, -0.15, 4.0);
+      this._placeWingCamera(this.leftCam, vehicle, -1);
       this.renderer.setRenderTarget(this.leftRT);
       this.renderer.render(this.scene, this.leftCam);
       if (showHudMirrors) this._blitMirroredRT(this.leftRT, this.hudLeftMirrorCanvas, this.hudLeftMirrorCtx);
     }
 
     if ((wasInteriorVisible || showHudMirrors) && (forceBothSideBlit || this._frameCount % 2 === 1)) {
-      this._placeLocalCamera(this.rightCam, vehicle, 1.08, 1.05, -2.02, 2.28, -0.15, 4.0);
+      this._placeWingCamera(this.rightCam, vehicle, 1);
       this.renderer.setRenderTarget(this.rightRT);
       this.renderer.render(this.scene, this.rightCam);
       if (showHudMirrors) this._blitMirroredRT(this.rightRT, this.hudRightMirrorCanvas, this.hudRightMirrorCtx);
@@ -173,7 +176,12 @@ export class MirrorAndBackupSystem {
 
     // Backup camera + dynamic curved Ackermann reversing guidelines
     if (vehicle.gear === 'R') {
-      this._placeLocalCamera(this.backupCam, vehicle, 0, 0.88, VEHICLE.REAR_Z + 0.04, 0, 0.08, VEHICLE.REAR_Z + 3.4);
+      if (vehicle.trailer) {
+        const rear = { x: vehicle.x, z: vehicle.z, theta: vehicle.trailer.theta };
+        this._placeLocalCamera(this.backupCam, rear, 0, 1.22, TRAILER.REAR_Z + 0.12, 0, 0.12, TRAILER.REAR_Z + 4);
+      } else {
+        this._placeLocalCamera(this.backupCam, vehicle, 0, 0.88, VEHICLE.REAR_Z + 0.04, 0, 0.08, VEHICLE.REAR_Z + 3.4);
+      }
       this.renderer.setRenderTarget(this.backupRT);
       this.renderer.render(this.scene, this.backupCam);
 
@@ -197,14 +205,14 @@ export class MirrorAndBackupSystem {
           }
         }
         this.dashCtx.putImageData(this._imgData, 0, 0);
-        this._drawReverseGuidelines(this.dashCtx, 384, 232, vehicle, hardcoreMode);
+        if (!vehicle.trailer) this._drawReverseGuidelines(this.dashCtx, 384, 232, vehicle, hardcoreMode);
         this.dashTex.needsUpdate = true;
 
         if (this.hudBackupCtx && !hardcoreMode) {
           this.hudBackupCtx.drawImage(this.dashCanvas, 0, 0, this.hudBackupCanvas.width, this.hudBackupCanvas.height);
         }
       }
-      this._updateGroundGuides(vehicle);
+      if (!vehicle.trailer) this._updateGroundGuides(vehicle);
     } else {
       // Idle infotainment display on center dashboard screen
       if (this._frameCount % 15 === 1) {
@@ -216,6 +224,14 @@ export class MirrorAndBackupSystem {
 
     this.renderer.setRenderTarget(prevRT);
     this.renderer.shadowMap.autoUpdate = prevShadowAuto;
+  }
+
+  _placeWingCamera(camera, vehicle, side) {
+    if (vehicle.trailer) {
+      this._placeLocalCamera(camera, vehicle, side * 1.6, 2.54, -4.02, side * 2.25, 0.35, 8);
+    } else {
+      this._placeLocalCamera(camera, vehicle, side * 1.08, 1.05, -2.02, side * 2.28, -0.15, 4);
+    }
   }
 
   _drawIdleInfotainment(ctx, w, h, vehicle, levelName) {

@@ -1,4 +1,5 @@
-import { VEHICLE, SENSORS } from './config.js';
+import { VEHICLE, localToWorld } from './config.js';
+import { TRAILER } from './truckConfig.js';
 
 function sensorColor(d) {
   if (d > 2.0) return 'rgba(34, 197, 94, 0.25)';
@@ -20,8 +21,10 @@ export class RadarOverlay {
     const w = this.canvas.width;
     const h = this.canvas.height;
     const cx = w * 0.5;
-    const cy = h * 0.55;
-    const scale = 12.8; // pixels per meter
+    const truck = vehicle.trailer;
+    const spec = vehicle.spec;
+    const cy = h * (truck ? 0.43 : 0.55);
+    const scale = truck ? Math.min(7.3, h / 24) : 12.8;
 
     ctx.clearRect(0, 0, w, h);
 
@@ -109,7 +112,7 @@ export class RadarOverlay {
     });
 
     // Predicted Ackermann path in D or R
-    if (vehicle.gear === 'D' || vehicle.gear === 'R') {
+    if (!truck && (vehicle.gear === 'D' || vehicle.gear === 'R')) {
       const dir = vehicle.gear === 'R' ? -1 : 1;
       const steer = vehicle.steerAngle;
       ctx.save();
@@ -147,13 +150,13 @@ export class RadarOverlay {
     // 8-zone ultrasonic proximity arcs
     if (vehicle.sensors && vehicle.sensors.zones) {
       vehicle.sensors.zones.forEach((d, idx) => {
-        const sp = SENSORS.POINTS[idx];
+        const sp = vehicle.getSensorPose(idx);
         const col = sensorColor(d);
         if (d > 2.2) return;
-        const arcAngle = Math.atan2(sp.nz, sp.nx);
+        const arcAngle = Math.atan2(sp.nz, sp.nx) + vehicle.theta - sp.theta;
         const radius = Math.max(4, Math.min(2.2, d) * scale * 0.72);
-        const sx = cx + sp.lx * scale;
-        const sy = cy + sp.lz * scale;
+        const point = localToWorld(vehicle.x, vehicle.z, sp.theta, sp.lx, sp.lz);
+        const { x: sx, y: sy } = toRadar(point.x, point.z);
         ctx.strokeStyle = col;
         ctx.lineWidth = d < 0.45 ? 3.5 : 2.5;
         ctx.beginPath();
@@ -162,22 +165,35 @@ export class RadarOverlay {
       });
     }
 
-    // Player Car Silhouette (rear axle at cy)
+    if (truck) {
+      const center = vehicle.getTrailerCorners().center;
+      const pos = toRadar(center.x, center.z);
+      ctx.save();
+      ctx.translate(pos.x, pos.y);
+      ctx.rotate(vehicle.theta - truck.theta);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.strokeStyle = '#f8fafc';
+      ctx.fillRect(-TRAILER.WIDTH * scale / 2, -TRAILER.LENGTH * scale / 2, TRAILER.WIDTH * scale, TRAILER.LENGTH * scale);
+      ctx.strokeRect(-TRAILER.WIDTH * scale / 2, -TRAILER.LENGTH * scale / 2, TRAILER.WIDTH * scale, TRAILER.LENGTH * scale);
+      ctx.restore();
+    }
+
+    // Player silhouette (rear axle at cy)
     ctx.save();
     ctx.translate(cx, cy);
-    const carTop = VEHICLE.FRONT_Z * scale;
-    const carBot = VEHICLE.REAR_Z * scale;
-    ctx.fillStyle = '#2563eb';
+    const carTop = spec.FRONT_Z * scale;
+    const carBot = spec.REAR_Z * scale;
+    ctx.fillStyle = truck ? '#0d9488' : '#2563eb';
     ctx.strokeStyle = '#f8fafc';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(-VEHICLE.HALF_WIDTH * scale, carTop, VEHICLE.WIDTH * scale, carBot - carTop, 4);
+    ctx.roundRect(-spec.HALF_WIDTH * scale, carTop, spec.WIDTH * scale, carBot - carTop, 4);
     ctx.fill();
     ctx.stroke();
 
     // Windshield hint
     ctx.fillStyle = '#0f172a';
-    ctx.fillRect(-VEHICLE.HALF_WIDTH * scale + 2.5, (VEHICLE.FRONT_Z + 1.15) * scale, VEHICLE.WIDTH * scale - 5, 0.75 * scale);
+    ctx.fillRect(-spec.HALF_WIDTH * scale + 2.5, (spec.FRONT_Z + 1.15) * scale, spec.WIDTH * scale - 5, 0.75 * scale);
 
     // 4 wheels showing actual Ackermann steering angle!
     const drawWheel = (lx, lz, ang) => {
@@ -188,10 +204,10 @@ export class RadarOverlay {
       ctx.fillRect(-2, -4.5, 4, 9);
       ctx.restore();
     };
-    drawWheel(-VEHICLE.HALF_TRACK, VEHICLE.FRONT_AXLE_Z, vehicle.steerLeft);
-    drawWheel(VEHICLE.HALF_TRACK, VEHICLE.FRONT_AXLE_Z, vehicle.steerRight);
-    drawWheel(-VEHICLE.HALF_TRACK, VEHICLE.REAR_AXLE_Z, 0);
-    drawWheel(VEHICLE.HALF_TRACK, VEHICLE.REAR_AXLE_Z, 0);
+    drawWheel(-spec.HALF_TRACK, spec.FRONT_AXLE_Z, vehicle.steerLeft);
+    drawWheel(spec.HALF_TRACK, spec.FRONT_AXLE_Z, vehicle.steerRight);
+    drawWheel(-spec.HALF_TRACK, spec.REAR_AXLE_Z, 0);
+    drawWheel(spec.HALF_TRACK, spec.REAR_AXLE_Z, 0);
     ctx.restore();
 
     // Tiny distance readouts

@@ -317,3 +317,38 @@ export const LEVELS = [
     ],
   },
 ];
+
+function truckLevel(id, name, subtitle, difficulty, spawn, width, heading, hint) {
+  const label = `T-0${id - 6}`;
+  const z = 8;
+  return {
+    id, series: 'truck', name, subtitle, difficulty, spawn, hint,
+    theme: 'outdoor', parTime: id === 7 ? 40 : 100,
+    target: { x: 0, z, width, length: 15.8, heading, angleTolDeg: 8, direction: 'strict', label },
+    bounds: { minX: -22, maxX: 22, minZ: -25, maxZ: 22 },
+    obstacles: [
+      { type: 'wall', x: 0, z: 22, w: 44, l: 0.5, height: 3.3 },
+      { type: 'wall', x: 0, z: -25, w: 44, l: 0.5, height: 1.2 },
+      ...[-22, 22].map((x) => ({ type: 'wall', x, z: -1.5, w: 0.5, l: 47, height: 1.2 })),
+      ...[-1, 1].map((side) => {
+        const lx = side * (width / 2 + 0.25), lz = 7.5;
+        return { type: 'barrier', x: lx * Math.cos(heading) + lz * Math.sin(heading),
+          z: z - lx * Math.sin(heading) + lz * Math.cos(heading),
+          w: 0.45, l: 2.1, angle: heading, height: 0.85 };
+      }),
+    ],
+    markings: [{ type: 'label', x: 0, z: -1.3, text: 'LOADING', sub: label }],
+    signs: [{ x: 0, z: 21.65, angle: Math.PI, title: 'FREIGHT YARD', subtitle: `REVERSE ONLY · ${label}`, bg: '#172554', accent: '#fbbf24' }],
+  };
+}
+
+LEVELS.push(
+  truckLevel(7, '直線倒車 · Straight Back', '寬闊貨台 · Straight-in practice', 'Easy',
+    { x: 0, z: -9, theta: 0 }, 5.5, 0, '掛 R 直線倒入 T-01。車頭同拖卡都入線後，停定再掛 P。'),
+  truckLevel(8, '偏移入位 · Offset Dock', '修正拖卡角度 · Offset approach', 'Normal',
+    { x: 4.40352, z: -10.84357, theta: -0.32418, trailerTheta: -0.31924 }, 4.8, 0,
+    '慢慢倒車修正拖卡方向，先對準 T-02，再回軚。偏得太多就掛 D 拉前重試。'),
+  truckLevel(9, '斜角貨台 · Angled Dock', '斜角窄位 · Angled reverse', 'Master',
+    { x: -5.67827, z: -11.89135, theta: 0.32531, trailerTheta: 0.20717 }, 4.2, Math.PI / 6,
+    '跟 T-03 斜線對正車頭同拖卡。角度太大時掛 D 拉直，再倒車。'),
+);

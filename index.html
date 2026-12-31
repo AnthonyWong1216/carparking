@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>ApexPark — First-Person Cockpit Parking Simulator</title>
-    <link rel="stylesheet" href="./styles.css?v=7" />
+    <link rel="stylesheet" href="./styles.css?v=16" />
     <script type="importmap">
       {
         "imports": {
@@ -100,7 +100,7 @@
           <div class="advisor-body">
             <div class="advisor-info">
               <ul class="criteria-list">
-                <li id="crit-wheels"><span class="crit-dot"></span> 4 Wheels In</li>
+                <li id="crit-wheels"><span class="crit-dot"></span> <span id="crit-fit-label">4 Wheels In</span></li>
                 <li id="crit-angle"><span class="crit-dot"></span> Aligned <span id="crit-angle-val">0°</span></li>
                 <li id="crit-stop"><span class="crit-dot"></span> Stopped</li>
                 <li id="crit-park"><span class="crit-dot"></span> Gear in P</li>
@@ -232,7 +232,11 @@
             <button type="button" id="menu-demo-btn" class="demo-launch-btn">🤖 觀看電腦泊車示範 (Demo)</button>
           </div>
 
-          <div id="level-grid" class="level-grid"></div>
+          <button type="button" class="truck-series-link">↓ 貨車拖卡泊車 · Truck &amp; Trailer</button>
+          <section class="menu-series" aria-labelledby="car-series-title">
+            <h2 id="car-series-title">跑車泊車 <small>Sports Car Series</small></h2>
+            <div id="level-grid" class="level-grid"></div>
+          </section>
 
           <div class="menu-footer-keys">
             <span><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> Drive</span>
@@ -243,6 +247,11 @@
             <span><kbd>Z</kbd>/<kbd>X</kbd> Glance</span>
             <span><kbd>R</kbd> Reset</span>
           </div>
+          <section id="truck-series" class="menu-series truck-series" aria-labelledby="truck-series-title" tabindex="-1">
+            <h2 id="truck-series-title">貨車拖卡泊車 <small>Truck &amp; Trailer Series</small></h2>
+            <p>獨立鉸接拖卡、三個貨台挑戰。用左右倒後鏡、拖卡尾鏡頭，或按 <kbd>C</kbd> 切換車外視角。</p>
+            <div id="truck-level-grid" class="level-grid"></div>
+          </section>
         </div>
       </section>
 
@@ -295,6 +304,6 @@
       </section>
     </div>
 
-    <script type="module" src="./src/main.js?v=15"></script>
+    <script type="module" src="./src/main.js?v=16"></script>
   </body>
 </html>

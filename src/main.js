@@ -3,16 +3,18 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { LEVELS } from './levels.js';
+import { LEVELS } from './levels.js?v=16';
 import { createTextureBundle } from './textures.js';
-import { VehiclePhysics, evaluateParking } from './physics.js?v=7';
+import { VehiclePhysics, evaluateParking } from './physics.js?v=16';
 import { buildLevelScene } from './scene.js?v=7';
 import { CockpitRig, getCameraLabel } from './cockpit.js?v=15';
-import { MirrorAndBackupSystem } from './mirrors.js?v=15';
-import { RadarOverlay } from './radar.js';
+import { MirrorAndBackupSystem } from './mirrors.js?v=16';
+import { RadarOverlay } from './radar.js?v=16';
+import { TruckRig } from './truck.js';
+import { RIG_CENTER_Z } from './truckConfig.js';
 import { SoundEngine } from './audio.js';
 import { InputController } from './controls.js?v=7';
-import { HudManager, saveProgress } from './hud.js?v=7';
+import { HudManager, saveProgress } from './hud.js?v=16';
 import { AutoParkDemo } from './autopilot.js?v=7';
 import { RealisticAssetManager } from './assets.js?v=7';
 
@@ -47,6 +49,7 @@ class GameApp {
     this.assets = new RealisticAssetManager();
     this.vehicle = new VehiclePhysics();
     this.cockpit = new CockpitRig(this.scene, this.camera, this.textures);
+    this.truck = new TruckRig(this.scene, this.camera);
     this.mirrors = new MirrorAndBackupSystem(
       this.renderer,
       this.scene,
@@ -55,6 +58,7 @@ class GameApp {
       document.getElementById('hud-left-mirror-canvas'),
       document.getElementById('hud-right-mirror-canvas')
     );
+    this.truck.setMirrorTextures({ left: this.mirrors.leftRT.texture, right: this.mirrors.rightRT.texture });
     this.radar = new RadarOverlay(document.getElementById('radar-canvas'));
     this.audio = new SoundEngine();
     this.hud = new HudManager();
@@ -95,11 +99,11 @@ class GameApp {
       },
       onCycleCamera: () => {
         const mode = this.cockpit.cycleCameraMode();
-        this.hud.showToast(`View: ${getCameraLabel(mode)}`, 1100);
+        this.hud.showToast(`View: ${this.cameraLabel(mode)}`, 1100);
       },
       onSetCamera: (mode) => {
         this.cockpit.setCameraMode(mode);
-        this.hud.showToast(`View: ${getCameraLabel(mode)}`, 900);
+        this.hud.showToast(`View: ${this.cameraLabel(mode)}`, 900);
       },
       onFreeGlance: (dyaw, dpitch) => {
         this.cockpit.addFreeGlance(dyaw, dpitch);
@@ -141,6 +145,7 @@ class GameApp {
         x: this.vehicle.x,
         z: this.vehicle.z,
         theta: this.vehicle.theta,
+        trailerTheta: this.vehicle.trailer?.theta ?? null,
         speed: this.vehicle.speed,
         steerAngle: this.vehicle.steerAngle,
         gear: this.vehicle.gear,
@@ -163,10 +168,11 @@ class GameApp {
         const t = this.currentLevel.target;
         const c = Math.cos(t.heading);
         const s = Math.sin(t.heading);
-        // Rear axle offset from geometric center (CENTER_Z = -1.38)
-        this.vehicle.x = t.x + 1.38 * s;
-        this.vehicle.z = t.z + 1.38 * c;
+        const offset = this.vehicle.trailer ? RIG_CENTER_Z : this.vehicle.spec.CENTER_Z;
+        this.vehicle.x = t.x - offset * s;
+        this.vehicle.z = t.z - offset * c;
         this.vehicle.theta = t.heading;
+        if (this.vehicle.trailer) this.vehicle.trailer.theta = t.heading;
         this.vehicle.speed = 0;
         this.vehicle.steerAngle = 0;
       },
@@ -179,6 +185,11 @@ class GameApp {
   }
 
   _bindButtons() {
+    document.querySelector('.truck-series-link').addEventListener('click', () => {
+      const section = document.getElementById('truck-series');
+      section.focus({ preventScroll: true });
+      section.scrollIntoView({ block: 'start' });
+    });
     document.getElementById('btn-menu').addEventListener('click', () => {
       this.audio.unlock();
       this.stopDemo(false);
@@ -216,7 +227,7 @@ class GameApp {
 
     document.getElementById('menu-demo-btn').addEventListener('click', (e) => {
       e.currentTarget.blur();
-      this.startDemo(this.currentLevel.id || 1);
+      this.startDemo(this.currentLevel.series === 'truck' ? 1 : this.currentLevel.id);
     });
 
     document.getElementById('menu-rhd-btn').addEventListener('click', () => {
@@ -230,7 +241,8 @@ class GameApp {
     });
 
     document.getElementById('btn-win-next').addEventListener('click', () => {
-      const nextId = Math.min(LEVELS.length, this.currentLevel.id + 1);
+      const nextId = this.nextLevel?.id;
+      if (!nextId) return;
       if (this._usedDemoThisRun) {
         this.startDemo(nextId);
       } else {
@@ -286,7 +298,12 @@ class GameApp {
       this.renderer,
       this.assets.ready ? this.assets : null
     );
-    this.vehicle.reset(lvl.spawn);
+    const isTruck = lvl.series === 'truck';
+    this.vehicle.reset(lvl.spawn, isTruck);
+    this.cockpit.carGroup.visible = !isTruck;
+    this.truck.setActive(isTruck);
+    this.mirrors.cockpit = isTruck ? this.truck : this.cockpit;
+    this.mirrors.invalidateSideViews();
     this.cockpit.setCameraMode('cockpit');
     this.cockpit._snapCameraNext = true;
     this.elapsedSec = 0;
@@ -307,6 +324,7 @@ class GameApp {
   }
 
   startDemo(levelId) {
+    if (LEVELS.find((level) => level.id === levelId)?.series === 'truck') return;
     this.audio.unlock();
     this.controls.clearInput();
     this.loadLevel(levelId);
@@ -350,6 +368,18 @@ class GameApp {
       return 2;
     }
     return 1;
+  }
+
+  get nextLevel() {
+    return LEVELS.find((level) => level.id === this.currentLevel.id + 1 && level.series === this.currentLevel.series);
+  }
+
+  cameraLabel(mode) {
+    if (this.vehicle.trailer) {
+      if (mode === 'hood') return 'Exterior Right';
+      if (mode === 'glance_back') return 'Exterior Left';
+    }
+    return getCameraLabel(mode);
   }
 
   _onResize() {
@@ -408,6 +438,7 @@ class GameApp {
       const events = this.vehicle.step(dt, driveInput, this.currentLevel.obstacles);
 
       events.forEach((ev) => {
+        if (ev.type === 'jackknife') this.hud.showToast('拖卡角度太大 · 掛 D 拉直再倒車', 1800);
         if (ev.type === 'collision') {
           this.audio.playCollision(ev.intensity, ev.isCurb);
           this.hud.triggerHitFlash();
@@ -444,7 +475,7 @@ class GameApp {
           integrity: this.vehicle.integrity,
           hardcore: this.hardcore,
           isDemo,
-          hasNext: this.currentLevel.id < LEVELS.length,
+          hasNext: Boolean(this.nextLevel),
         });
       } else if (evalResult.allReadyToPark && !this._parkHintShown) {
         this._parkHintShown = true;
@@ -460,7 +491,8 @@ class GameApp {
     }
 
     // Update cockpit, cluster, camera rig
-    this.cockpit.update(dt, this.vehicle, nowMs);
+    if (this.vehicle.trailer) this.truck.update(this.vehicle, this.cockpit, dt);
+    else this.cockpit.update(dt, this.vehicle, nowMs);
 
     // Render live mirrors & backup camera (with dynamic Ackermann lines)
     this.mirrors.render(this.vehicle, this.hardcore, this.currentLevel.name, this.phase === 'playing');

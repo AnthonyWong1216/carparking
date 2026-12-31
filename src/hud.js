@@ -1,5 +1,5 @@
 import { STORAGE_KEY, STEERING } from './config.js';
-import { LEVELS } from './levels.js';
+import { LEVELS } from './levels.js?v=16';
 
 export function formatTime(sec) {
   const m = Math.floor(sec / 60);
@@ -47,6 +47,7 @@ export class HudManager {
     this.winModal = document.getElementById('win-modal');
     this.failModal = document.getElementById('fail-modal');
     this.levelGrid = document.getElementById('level-grid');
+    this.truckLevelGrid = document.getElementById('truck-level-grid');
     this.toastEl = document.getElementById('toast');
     this.hitFlash = document.getElementById('hit-flash');
     this.radarCard = document.getElementById('radar-card');
@@ -68,6 +69,7 @@ export class HudManager {
   renderLevelGrid(onPickLevel) {
     const progress = loadProgress();
     this.levelGrid.innerHTML = '';
+    this.truckLevelGrid.innerHTML = '';
     LEVELS.forEach((lvl) => {
       const p = progress[lvl.id] || { stars: 0, bestTime: null, hardcore: false };
       const starsStr = '★'.repeat(p.stars) + '☆'.repeat(3 - p.stars);
@@ -75,7 +77,7 @@ export class HudManager {
       btn.className = 'level-card';
       btn.innerHTML = `
         <div class="lc-top">
-          <span class="lc-num">LEVEL ${lvl.id}</span>
+          <span class="lc-num">${lvl.series === 'truck' ? lvl.target.label : `LEVEL ${lvl.id}`}</span>
           <span class="lc-diff ${lvl.difficulty === 'Master' ? 'master' : ''}">${lvl.difficulty}</span>
         </div>
         <div class="lc-name">${lvl.name}</div>
@@ -86,7 +88,7 @@ export class HudManager {
         </div>
       `;
       btn.addEventListener('click', () => onPickLevel(lvl.id));
-      this.levelGrid.appendChild(btn);
+      (lvl.series === 'truck' ? this.truckLevelGrid : this.levelGrid).appendChild(btn);
     });
   }
 
@@ -105,6 +107,12 @@ export class HudManager {
     document.getElementById('hud-level-num').textContent = `L${level.id}`;
     document.getElementById('hud-level-name').textContent = level.name;
     document.getElementById('hud-hint').textContent = level.hint;
+    const truck = level.series === 'truck';
+    document.getElementById('crit-fit-label').textContent = truck ? 'Whole Rig In' : '4 Wheels In';
+    this.demoBtn.classList.toggle('hidden', truck);
+    document.getElementById('btn-win-demo').classList.toggle('hidden', truck);
+    document.querySelector('.cam-pill[data-cam="glance_back"]').textContent = truck ? 'Ext. Left' : 'Rear';
+    document.querySelector('.cam-pill[data-cam="hood"]').textContent = truck ? 'Ext. Right' : 'Hood';
   }
 
   showToast(msg, durationMs = 2400) {

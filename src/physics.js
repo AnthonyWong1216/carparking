@@ -10,7 +10,8 @@ import {
   clamp,
   radToDeg,
   computeAckermannAngles,
-} from './config.js';
+} from './config.js?v=16';
+import { TRACTOR, TRAILER } from './truckConfig.js';
 
 // Build 4 world-space OBB corners for a rectangle centered at (cx, cz), width w (local X), length l (local Z), angle theta.
 export function getOBBCorners(cx, cz, w, l, angle) {
@@ -190,10 +191,12 @@ export class VehiclePhysics {
     this.reset({ x: 0, z: 0, theta: 0 });
   }
 
-  reset(spawn) {
+  reset(spawn, articulated = false) {
     this.x = spawn.x;
     this.z = spawn.z;
     this.theta = spawn.theta || 0;
+    this.spec = articulated ? TRACTOR : VEHICLE;
+    this.trailer = articulated ? { theta: spawn.trailerTheta ?? this.theta } : null;
     this.speed = 0;
     this.steerAngle = 0;
     this.steerLeft = 0;
@@ -252,7 +255,7 @@ export class VehiclePhysics {
   }
 
   getCenterWorld() {
-    return localToWorld(this.x, this.z, this.theta, 0, VEHICLE.CENTER_Z);
+    return localToWorld(this.x, this.z, this.theta, 0, this.spec.CENTER_Z);
   }
 
   getWheelPositionsWorld() {
@@ -266,7 +269,24 @@ export class VehiclePhysics {
     const center = this.getCenterWorld();
     return {
       center,
-      corners: getOBBCorners(center.x, center.z, VEHICLE.WIDTH, VEHICLE.LENGTH, this.theta),
+      corners: getOBBCorners(center.x, center.z, this.spec.WIDTH, this.spec.LENGTH, this.theta),
+    };
+  }
+
+  getTrailerCorners() {
+    const { theta } = this.trailer;
+    const center = localToWorld(this.x, this.z, theta, 0, TRAILER.CENTER_Z);
+    return { center, corners: getOBBCorners(center.x, center.z, TRAILER.WIDTH, TRAILER.LENGTH, theta) };
+  }
+
+  getSensorPose(index) {
+    const sp = SENSORS.POINTS[index];
+    if (!this.trailer) return { ...sp, theta: this.theta };
+    const rear = sp.group === 'rear';
+    return {
+      ...sp, lx: sp.lx * (rear ? TRAILER.WIDTH : TRACTOR.WIDTH) / VEHICLE.WIDTH,
+      lz: rear ? TRAILER.REAR_Z : TRACTOR.FRONT_Z,
+      theta: rear ? this.trailer.theta : this.theta,
     };
   }
 
@@ -306,7 +326,7 @@ export class VehiclePhysics {
       }
     }
 
-    const ack = computeAckermannAngles(this.steerAngle);
+    const ack = computeAckermannAngles(this.steerAngle, this.spec);
     this.steerLeft = ack.left;
     this.steerRight = ack.right;
 
@@ -388,14 +408,35 @@ export class VehiclePhysics {
 
     // 3. Kinematic Ackermann bicycle integration around rear axle
     const prevTheta = this.theta;
+    const prevX = this.x, prevZ = this.z, prevTrailer = this.trailer?.theta;
+    const restoreRig = () => {
+      this.x = prevX;
+      this.z = prevZ;
+      this.theta = prevTheta;
+      this.trailer.theta = prevTrailer;
+    };
+    if (this.trailer) this.speed = clamp(this.speed, -1.05, 2.35);
     const ds = this.speed * dt;
     if (Math.abs(ds) > 1e-6) {
-      const kappa = Math.tan(this.steerAngle) / VEHICLE.WHEELBASE;
+      const kappa = Math.tan(this.steerAngle) / this.spec.WHEELBASE;
       const dTheta = ds * kappa;
       const midTheta = this.theta + dTheta * 0.5;
       this.x += -Math.sin(midTheta) * ds;
       this.z += -Math.cos(midTheta) * ds;
       this.theta = normalizeAngle(this.theta + dTheta);
+      if (this.trailer) {
+        // The trailer axle rolls along its own heading. Signed hitch travel
+        // straightens the trailer going forward and amplifies the angle in reverse.
+        this.trailer.theta = normalizeAngle(prevTrailer + ds * Math.sin(midTheta - prevTrailer) / TRAILER.AXLE_Z);
+        if (Math.abs(normalizeAngle(this.theta - this.trailer.theta)) > TRAILER.MAX_ARTICULATION) {
+          restoreRig();
+          if (this.speed < -0.08 && this.collisionCooldown <= 0) {
+            this.collisionCooldown = 0.6;
+            events.push({ type: 'jackknife' });
+          }
+          this.speed = 0;
+        }
+      }
     }
 
     // Auto-cancel turn signal after completing a significant turn and straightening
@@ -418,27 +459,30 @@ export class VehiclePhysics {
       const obs = obstacles[i];
       if (obs.nonSolid) continue;
 
-      const { center, corners } = this.getCarCorners();
-      let hit = null;
-      if (obs.type === 'bollard') {
-        hit = obbVsCircle(center, this.theta, VEHICLE.WIDTH, VEHICLE.LENGTH, obs.x, obs.z, obs.radius || obs.w * 0.5);
-      } else {
-        const obsCorners = getOBBCorners(obs.x, obs.z, obs.w, obs.l, obs.angle || 0);
-        hit = satOBB(corners, center, obsCorners, { x: obs.x, z: obs.z });
-      }
+      const hitBody = ({ center, corners }, theta, spec) => obs.type === 'bollard'
+        ? obbVsCircle(center, theta, spec.WIDTH, spec.LENGTH, obs.x, obs.z, obs.radius || obs.w * 0.5)
+        : satOBB(corners, center, getOBBCorners(obs.x, obs.z, obs.w, obs.l, obs.angle || 0), obs);
+      const hit = hitBody(this.getCarCorners(), this.theta, this.spec) ||
+        (this.trailer && hitBody(this.getTrailerCorners(), this.trailer.theta, TRAILER));
 
       if (hit) {
         // Push out completely so car never gets stuck inside geometry
-        const push = hit.depth + 0.004;
-        this.x += hit.nx * push;
-        this.z += hit.nz * push;
+        if (this.trailer) {
+          restoreRig();
+        } else {
+          const push = hit.depth + 0.004;
+          this.x += hit.nx * push;
+          this.z += hit.nz * push;
+        }
 
         const vx = fwdX * this.speed;
         const vz = fwdZ * this.speed;
         const vDotN = vx * hit.nx + vz * hit.nz;
         const impactSpeed = Math.abs(vDotN);
 
-        if (vDotN < 0) {
+        if (this.trailer) {
+          this.speed = 0;
+        } else if (vDotN < 0) {
           // Gentle bounce + scrape damping along obstacle surface
           const restitution = obs.type === 'curb' ? 0.18 : 0.28;
           const newSpeed = -this.speed * restitution;
@@ -496,13 +540,13 @@ export class VehiclePhysics {
   }
 
   _updateSensors(obstacles) {
-    const c = Math.cos(this.theta);
-    const s = Math.sin(this.theta);
     let frontMin = SENSORS.MAX_RANGE;
     let rearMin = SENSORS.MAX_RANGE;
 
     for (let i = 0; i < SENSORS.POINTS.length; i++) {
-      const sp = SENSORS.POINTS[i];
+      const sp = this.getSensorPose(i);
+      const c = Math.cos(sp.theta);
+      const s = Math.sin(sp.theta);
       const ox = this.x + sp.lx * c + sp.lz * s;
       const oz = this.z - sp.lx * s + sp.lz * c;
 
@@ -551,12 +595,15 @@ export class VehiclePhysics {
 }
 
 export function evaluateParking(vehicle, target) {
-  const wheels = vehicle.getWheelPositionsWorld();
+  const trailer = vehicle.trailer;
+  const points = trailer
+    ? [...vehicle.getCarCorners().corners, ...vehicle.getTrailerCorners().corners]
+    : vehicle.getWheelPositionsWorld();
   const hw = target.width * 0.5;
   const hl = target.length * 0.5;
   const margin = 0.04; // slight visual line tolerance
 
-  const wheelStates = wheels.map((w) => {
+  const wheelStates = points.map((w) => {
     const local = worldToLocal(w.x, w.z, target.x, target.z, target.heading);
     return Math.abs(local.x) <= hw + margin && Math.abs(local.z) <= hl + margin;
   });
@@ -568,8 +615,12 @@ export function evaluateParking(vehicle, target) {
     const opp = Math.abs(normalizeAngle(vehicle.theta - (target.heading + Math.PI)));
     angleDiff = Math.min(angleDiff, opp);
   }
+  if (trailer) {
+    angleDiff = Math.max(angleDiff, Math.abs(normalizeAngle(trailer.theta - target.heading)),
+      Math.abs(normalizeAngle(vehicle.theta - trailer.theta)));
+  }
   const angleErrorDeg = radToDeg(angleDiff);
-  const angleOk = angleErrorDeg <= Math.max(target.angleTolDeg, 12);
+  const angleOk = angleErrorDeg <= (trailer ? target.angleTolDeg : Math.max(target.angleTolDeg, 12));
   const stopped = Math.abs(vehicle.speed) < DRIVE.STOP_SPEED_EPS;
   const inPark = vehicle.gear === 'P';
 

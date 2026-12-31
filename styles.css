@@ -850,6 +850,33 @@ body,
   background: rgba(3, 7, 18, 0.72);
 }
 
+#menu-screen {
+  align-items: flex-start;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+}
+
+.menu-series { margin-top: 18px; }
+.menu-series h2 { margin: 0 0 12px; font-size: 20px; }
+.menu-series h2 small { color: var(--muted); font-size: 0.72em; font-weight: 600; }
+.menu-series p { color: #cbd5e1; font-size: 14px; line-height: 1.5; }
+.truck-series {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  scroll-margin-top: 20px;
+}
+.truck-series h2, .truck-series-link { color: #fbbf24; }
+.truck-series-link {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.08);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .menu-shell {
   width: min(920px, 100%);
   padding: 28px;

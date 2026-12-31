@@ -109,12 +109,12 @@ export function radToDeg(r) {
 
 // Compute Ackermann individual left and right front wheel angles for a center-equivalent steerAngle.
 // Positive steerAngle = turning LEFT (left wheel is inner and steers sharper).
-export function computeAckermannAngles(steerAngle) {
+export function computeAckermannAngles(steerAngle, vehicle = VEHICLE) {
   if (Math.abs(steerAngle) < 1e-4) {
     return { left: 0, right: 0 };
   }
-  const L = VEHICLE.WHEELBASE;
-  const W = VEHICLE.TRACK;
+  const L = vehicle.WHEELBASE;
+  const W = vehicle.TRACK;
   const tanS = Math.tan(steerAngle);
   const R = L / tanS; // signed turning radius to rear-axle center (+ left, - right)
   const left = Math.atan(L / (R - W * 0.5));
