@@ -40,4 +40,8 @@ python3 -m http.server 8000
 Then open `http://localhost:8000/` in a modern browser.
 
 ## Deployment (GitHub Pages)
-Push to the `main` branch. The included workflow [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) stages `index.html`, `styles.css`, `src/`, and `.nojekyll` and deploys directly to GitHub Pages using relative paths.
+Push to the `main` branch. The included workflow [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) stages `index.html`, `styles.css`, `src/`, `assets/`, and `.nojekyll` and deploys directly to GitHub Pages using relative paths.
+
+## Asset Credits
+- **3D Car Model (`assets/models/ferrari.glb`)**: Ferrari 458 Italia by *vicent091036* (CC BY 4.0), sourced from the official Three.js examples repository.
+- **360° HDRIs & PBR Ground Textures (`assets/env/`, `assets/textures/`)**: `parking_garage`, `kloofendal_48d_partly_cloudy_puresky`, `asphalt_02`, and `concrete_floor_worn_001` from [Poly Haven](https://polyhaven.com/) (CC0 Public Domain).

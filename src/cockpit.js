@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { STEERING, lerp, clamp } from './config.js';
+import { VEHICLE, STEERING, lerp, clamp } from './config.js';
 import { DashboardCluster } from './textures.js';
-import { createAerodynamicMirrorHousing } from './carBuilder.js';
+import { createAerodynamicMirrorHousing } from './carBuilder.js?v=7';
 
 export const CAMERA_MODES = ['cockpit', 'glance_left', 'glance_right', 'glance_back', 'hood'];
 
@@ -626,6 +626,91 @@ export class CockpitRig {
 
   setInteriorVisible(visible) {
     this.interiorGroup.visible = visible;
+  }
+
+  // Hot-swap procedural hood/flanks & steering wheel with real GLB 3D meshes once loaded!
+  applyRealisticAssets(assets) {
+    if (!assets) return;
+
+    // 1. Replace steering wheel with real carbon-fiber & leather GLB steering wheel
+    if (assets.steeringWheelTemplate && this.steeringWheel) {
+      while (this.steeringWheel.children.length > 0) {
+        this.steeringWheel.remove(this.steeringWheel.children[0]);
+      }
+      const realWheel = assets.steeringWheelTemplate.clone(true);
+      // Normalize GLB steering wheel diameter (~0.37m) cleanly onto the steering column
+      const box = new THREE.Box3().setFromObject(realWheel);
+      const sz = new THREE.Vector3();
+      box.getSize(sz);
+      const maxDim = Math.max(sz.x, sz.y, 0.25);
+      const scale = 0.37 / maxDim;
+      realWheel.scale.setScalar(scale);
+      this.steeringWheel.add(realWheel);
+    }
+
+    // 2. Replace exterior shell (hood, front fenders, side flanks seen in wing mirrors) with real GLB bodywork!
+    if (assets.carTemplate && this.exteriorGroup) {
+      const shell = assets.carTemplate.clone(true);
+      const sx = VEHICLE.WIDTH / assets.carSize.w;
+      const sz = VEHICLE.LENGTH / assets.carSize.l;
+      const sy = (sx + sz) * 0.52;
+      shell.scale.set(sx, sy, sz);
+      // Align car geometric center (z = 0 in template) with VEHICLE.CENTER_Z (-1.38)
+      shell.position.set(0, 0.04, VEHICLE.CENTER_Z);
+
+      const playerPaint = new THREE.MeshPhysicalMaterial({
+        color: '#18365c',
+        metalness: 0.78,
+        roughness: 0.16,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.04,
+        envMapIntensity: 1.45,
+      });
+
+      // Hide native LHD interior & glass so our RHD/LHD reversible cockpit & clear windshield stay unobstructed
+      const hideNames = new Set([
+        'glass',
+        'steering_wheel',
+        'steering_carbon',
+        'steering_centre',
+        'steering_column',
+        'steering_leather',
+        'steering_metal',
+        'steering_red_lights',
+        'steering_trim',
+        'leather',
+        'interior_dark',
+        'interior_light',
+        'carpet',
+        'carbon_fibre_trim',
+        'carbon fibre',
+        'wipers',
+      ]);
+
+      shell.traverse((obj) => {
+        const n = (obj.name || '').toLowerCase();
+        if (hideNames.has(n)) {
+          obj.visible = false;
+          return;
+        }
+        if (obj.isMesh) {
+          const matName = obj.material?.name || '';
+          if (matName === 'Body_Color' || n === 'body') {
+            obj.material = playerPaint;
+          } else if (matName === 'Glass_Gray') {
+            obj.visible = false;
+          }
+        }
+      });
+
+      // Keep reversible RHD/LHD wiperGroup, replace procedural hood/fenders/flanks with real GLB shell
+      const keepWipers = this.wiperGroup;
+      while (this.exteriorGroup.children.length > 0) {
+        this.exteriorGroup.remove(this.exteriorGroup.children[0]);
+      }
+      this.exteriorGroup.add(shell);
+      if (keepWipers) this.exteriorGroup.add(keepWipers);
+    }
   }
 
   update(dt, vehicle, nowMs) {

@@ -28,7 +28,7 @@ jobs:
       - name: Stage static site artifact
         run: |
           mkdir -p _site
-          cp -r index.html styles.css src .nojekyll _site/
+          cp -r index.html styles.css src assets .nojekyll _site/
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

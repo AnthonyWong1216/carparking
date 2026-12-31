@@ -390,6 +390,133 @@ function traceArch(shape, cx, cy, r, sillY) {
   shape.absarc(cx, cy, r, leftAng, rightAng, true);
 }
 
+// Build a real GLB 3D car instance (from ferrari.glb) scaled precisely to obs.w x obs.l with custom clearcoat paint!
+export function createRealGlbCarMesh(obs, index, plateTex, assets) {
+  if (!assets || !assets.carTemplate || obs.isMpv) {
+    return createRealisticCarMesh(obs, index, plateTex);
+  }
+
+  const g = new THREE.Group();
+  const w = obs.w;
+  const l = obs.l;
+  const isTaxi = Boolean(obs.isTaxi);
+  const bodyColor = obs.color || '#cbd5e1';
+
+  const model = assets.carTemplate.clone(true);
+  const sx = w / assets.carSize.w;
+  const sz = l / assets.carSize.l;
+  const sy = (sx + sz) * 0.5;
+  model.scale.set(sx, sy, sz);
+
+  const bodyPaintMat = new THREE.MeshPhysicalMaterial({
+    color: bodyColor,
+    metalness: isTaxi ? 0.55 : 0.72,
+    roughness: isTaxi ? 0.22 : 0.18,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 1.35,
+  });
+
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: '#0c131d',
+    metalness: 0.2,
+    roughness: 0.04,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+    transparent: true,
+    opacity: 0.78,
+    envMapIntensity: 1.6,
+  });
+
+  const headGlowMat = new THREE.MeshStandardMaterial({
+    color: '#fffbeb',
+    emissive: '#fef08a',
+    emissiveIntensity: 1.4,
+    roughness: 0.1,
+  });
+
+  const tailGlowMat = new THREE.MeshStandardMaterial({
+    color: '#dc2626',
+    emissive: '#ef4444',
+    emissiveIntensity: 1.35,
+    roughness: 0.15,
+  });
+
+  model.traverse((obj) => {
+    if (!obj.isMesh) return;
+    obj.castShadow = true;
+    obj.receiveShadow = true;
+    const matName = obj.material?.name || '';
+    const nodeName = (obj.name || '').toLowerCase();
+
+    if (matName === 'Body_Color' || nodeName === 'body') {
+      obj.material = bodyPaintMat;
+    } else if (matName === 'Glass_Gray' || nodeName === 'glass') {
+      obj.material = glassMat;
+    } else if (matName === 'Projector_Glass' || nodeName === 'lights') {
+      obj.material = headGlowMat;
+    } else if (matName === 'Taillight_Glass' || nodeName === 'lights_red') {
+      obj.material = tailGlowMat;
+    }
+  });
+
+  g.add(model);
+
+  // Add iconic illuminated HK TAXI roof lamp for Hong Kong red taxis
+  if (isTaxi) {
+    const roofY = assets.carSize.h * sy;
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(0.48, 0.035, 0.20),
+      new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.3, metalness: 0.4 })
+    );
+    base.position.set(0, roofY + 0.015, 0.08);
+    g.add(base);
+
+    const lamp = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.068, 0.082, 0.42, 14),
+      new THREE.MeshStandardMaterial({
+        color: '#fef08a',
+        emissive: '#f59e0b',
+        emissiveIntensity: 1.45,
+        roughness: 0.2,
+      })
+    );
+    lamp.rotation.z = Math.PI / 2;
+    lamp.position.set(0, roofY + 0.085, 0.08);
+    g.add(lamp);
+  }
+
+  // Front & rear license plates
+  if (plateTex) {
+    const plateMat = new THREE.MeshBasicMaterial({ map: plateTex });
+    const frontPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.11), plateMat);
+    frontPlate.position.set(0, 0.38, -l * 0.5 - 0.012);
+    frontPlate.rotation.y = Math.PI;
+    g.add(frontPlate);
+    const rearPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.11), plateMat);
+    rearPlate.position.set(0, 0.50, l * 0.5 + 0.012);
+    g.add(rearPlate);
+  }
+
+  // Soft feathered ambient-occlusion ground shadow
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(w + 0.72, l + 0.78),
+    new THREE.MeshBasicMaterial({
+      map: getCarShadowTexture(),
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.82,
+    })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.008;
+  g.add(shadow);
+
+  g.position.set(obs.x, 0, obs.z);
+  g.rotation.y = obs.angle || 0;
+  return g;
+}
+
 // Build a curved realistic sedan / HK taxi / MPV mesh matching exact collision bounds (obs.w x obs.l).
 export function createRealisticCarMesh(obs, index, plateTex) {
   initWheelAssets();

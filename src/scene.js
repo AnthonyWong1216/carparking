@@ -6,19 +6,20 @@ import {
 } from './textures.js';
 import {
   createRealisticCarMesh,
+  createRealGlbCarMesh,
   createEnvironmentTexture,
   createSkyDome,
   getSoftDotShadowTexture,
-} from './carBuilder.js';
+} from './carBuilder.js?v=7';
 
 let _envRT = null;
 let _dotShadowTex = null;
 
-function makeParkedCarMesh(obs, index) {
+function makeParkedCarMesh(obs, index, assets = null) {
   const isTaxi = Boolean(obs.isTaxi);
   const plateCode = isTaxi ? `TAXI ${10 + index * 7}` : `HK ${240 + index * 37}`;
   const plateTex = createLicensePlateTexture(plateCode, isTaxi ? '#facc15' : '#f8fafc', '#111827');
-  return createRealisticCarMesh(obs, index, plateTex);
+  return createRealGlbCarMesh(obs, index, plateTex, assets);
 }
 
 function makeBayLines(x, z, w, l, angle, color = '#e2e8f0', lineW = 0.10, isTarget = false) {
@@ -55,7 +56,7 @@ function makeBayLines(x, z, w, l, angle, color = '#e2e8f0', lineW = 0.10, isTarg
   return g;
 }
 
-export function buildLevelScene(scene, level, textures, renderer = null) {
+export function buildLevelScene(scene, level, textures, renderer = null, assets = null) {
   // Remove previous level group if present
   const old = scene.getObjectByName('__levelRoot');
   if (old) scene.remove(old);
@@ -66,26 +67,40 @@ export function buildLevelScene(scene, level, textures, renderer = null) {
   const isIndoor = level.theme === 'garage' || level.theme === 'hk_garage';
   const isHK = level.theme === 'hk_garage';
 
-  // Procedural PMREM environment map for authentic metallic/clearcoat car & glass reflections
-  if (renderer) {
+  // Use real Poly Haven 360° HDRI when loaded, falling back to procedural PMREM instantly
+  const realEnv = assets ? assets.getEnvTexture(level.theme) : null;
+  if (realEnv) {
+    scene.environment = realEnv;
+    scene.environmentIntensity = isIndoor ? 1.15 : 1.05;
+  } else if (renderer) {
     if (_envRT) {
       _envRT.dispose();
       _envRT = null;
     }
     _envRT = createEnvironmentTexture(renderer, level.theme);
     scene.environment = _envRT.texture;
+    scene.environmentIntensity = 1.0;
   }
   if (!_dotShadowTex) _dotShadowTex = getSoftDotShadowTexture();
 
   // Background, fog, and lighting tailored to theme
   if (isHK) {
-    scene.background = new THREE.Color('#181c22');
-    scene.fog = new THREE.Fog('#181c22', 14, 34);
+    scene.background = new THREE.Color('#14181e');
+    scene.backgroundBlurriness = 0;
+    scene.fog = new THREE.Fog('#14181e', 14, 34);
   } else if (isIndoor) {
-    scene.background = new THREE.Color('#212731');
-    scene.fog = new THREE.Fog('#212731', 16, 38);
+    scene.background = new THREE.Color('#1d232c');
+    scene.backgroundBlurriness = 0;
+    scene.fog = new THREE.Fog('#1d232c', 16, 38);
+  } else if (realEnv) {
+    // Real photorealistic 360° daylight sky HDRI as background!
+    scene.background = realEnv;
+    scene.backgroundBlurriness = 0.03;
+    scene.backgroundIntensity = 1.05;
+    scene.fog = new THREE.Fog('#c8dcef', 32, 78);
   } else {
     scene.background = new THREE.Color('#7db4df');
+    scene.backgroundBlurriness = 0;
     scene.fog = new THREE.Fog('#c3dcef', 28, 74);
     root.add(createSkyDome());
   }
@@ -128,20 +143,29 @@ export function buildLevelScene(scene, level, textures, renderer = null) {
     });
   }
 
-  // Ground plane with tactile bump relief for realistic light sheen
-  const groundTex = isHK ? textures.concreteDark : isIndoor ? textures.concrete : textures.asphalt;
-  const groundBump = isIndoor ? textures.concreteBump : textures.asphaltBump;
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(60, 60),
-    new THREE.MeshStandardMaterial({
-      map: groundTex,
-      bumpMap: groundBump,
-      bumpScale: isIndoor ? 0.015 : 0.025,
-      roughness: isIndoor ? 0.56 : 0.84,
-      metalness: isIndoor ? 0.10 : 0.04,
-      envMapIntensity: isIndoor ? 0.55 : 0.25,
-    })
-  );
+  // Ground plane: prefer real Poly Haven scanned PBR (Albedo + Normal + Roughness), fallback to procedural
+  const realPbr = assets ? (isIndoor ? assets.pbr.concrete : assets.pbr.asphalt) : null;
+  const groundMat = realPbr
+    ? new THREE.MeshStandardMaterial({
+        map: realPbr.map,
+        normalMap: realPbr.normalMap,
+        normalScale: new THREE.Vector2(isIndoor ? 0.85 : 1.15, isIndoor ? 0.85 : 1.15),
+        roughnessMap: realPbr.roughnessMap,
+        color: isHK ? '#9aa0a8' : isIndoor ? '#d8dce2' : '#d2d6dc',
+        roughness: isIndoor ? 0.82 : 0.94,
+        metalness: 0.04,
+        envMapIntensity: isIndoor ? 0.72 : 0.42,
+      })
+    : new THREE.MeshStandardMaterial({
+        map: isHK ? textures.concreteDark : isIndoor ? textures.concrete : textures.asphalt,
+        bumpMap: isIndoor ? textures.concreteBump : textures.asphaltBump,
+        bumpScale: isIndoor ? 0.015 : 0.025,
+        roughness: isIndoor ? 0.56 : 0.84,
+        metalness: isIndoor ? 0.10 : 0.04,
+        envMapIntensity: isIndoor ? 0.55 : 0.25,
+      });
+
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   root.add(ground);
@@ -238,7 +262,7 @@ export function buildLevelScene(scene, level, textures, renderer = null) {
 
   (level.obstacles || []).forEach((obs, idx) => {
     if (obs.type === 'car') {
-      root.add(makeParkedCarMesh(obs, idx));
+      root.add(makeParkedCarMesh(obs, idx, assets));
     } else if (obs.type === 'pillar') {
       const h = obs.height || 3.4;
       const g = new THREE.Group();

@@ -1,15 +1,20 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { LEVELS } from './levels.js';
 import { createTextureBundle } from './textures.js';
-import { VehiclePhysics, evaluateParking } from './physics.js?v=6';
-import { buildLevelScene } from './scene.js';
-import { CockpitRig, getCameraLabel } from './cockpit.js';
+import { VehiclePhysics, evaluateParking } from './physics.js?v=7';
+import { buildLevelScene } from './scene.js?v=7';
+import { CockpitRig, getCameraLabel } from './cockpit.js?v=7';
 import { MirrorAndBackupSystem } from './mirrors.js';
 import { RadarOverlay } from './radar.js';
 import { SoundEngine } from './audio.js';
-import { InputController } from './controls.js?v=6';
-import { HudManager, saveProgress } from './hud.js?v=6';
-import { AutoParkDemo } from './autopilot.js?v=6';
+import { InputController } from './controls.js?v=7';
+import { HudManager, saveProgress } from './hud.js?v=7';
+import { AutoParkDemo } from './autopilot.js?v=7';
+import { RealisticAssetManager } from './assets.js?v=7';
 
 class GameApp {
   constructor() {
@@ -26,7 +31,20 @@ class GameApp {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.08, 120);
 
+    // Post-processing pipeline (subtle realistic Bloom on headlights, taillights, taxi lamps & garage lights)
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.24,
+      0.42,
+      0.94
+    );
+    this.composer.addPass(this.bloomPass);
+    this.composer.addPass(new OutputPass());
+
     this.textures = createTextureBundle();
+    this.assets = new RealisticAssetManager();
     this.vehicle = new VehiclePhysics();
     this.cockpit = new CockpitRig(this.scene, this.camera, this.textures);
     this.mirrors = new MirrorAndBackupSystem(
@@ -102,8 +120,15 @@ class GameApp {
     this._bindButtons();
     window.addEventListener('resize', () => this._onResize());
 
-    // Build Level 1 as live animated cockpit background behind the menu
+    // Build Level 1 immediately (procedural fallback), then hot-swap in real HDRI, PBR maps & GLB cars once loaded!
     this.loadLevel(1);
+    this.assets.loadAll(this.renderer).then(() => {
+      this.cockpit.applyRealisticAssets(this.assets);
+      this.levelHandles = buildLevelScene(this.scene, this.currentLevel, this.textures, this.renderer, this.assets);
+      if (this.phase === 'playing') {
+        this.hud.showToast('✨ 高清真車模型與 HDRI 環境光已載入', 1800);
+      }
+    });
     this.hud.renderLevelGrid((id) => this.startLevel(id));
     this.hud.updateModes({ isRHD: this.isRHD, hardcore: this.hardcore, muted: this.audio.muted });
     this.hud.showMenu();
@@ -254,7 +279,13 @@ class GameApp {
   loadLevel(levelId) {
     const lvl = LEVELS.find((l) => l.id === levelId) || LEVELS[0];
     this.currentLevel = lvl;
-    this.levelHandles = buildLevelScene(this.scene, lvl, this.textures, this.renderer);
+    this.levelHandles = buildLevelScene(
+      this.scene,
+      lvl,
+      this.textures,
+      this.renderer,
+      this.assets.ready ? this.assets : null
+    );
     this.vehicle.reset(lvl.spawn);
     this.cockpit.setCameraMode('cockpit');
     this.cockpit._snapCameraNext = true;
@@ -327,6 +358,8 @@ class GameApp {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.composer.setSize(w, h);
+    this.bloomPass.setSize(w, h);
   }
 
   _loop(nowMs) {
@@ -432,8 +465,8 @@ class GameApp {
     // Render live mirrors & backup camera (with dynamic Ackermann lines)
     this.mirrors.render(this.vehicle, this.hardcore, this.currentLevel.name, this.phase === 'playing');
 
-    // Render primary first-person cockpit view
-    this.renderer.render(this.scene, this.camera);
+    // Render primary first-person cockpit view with realistic Bloom & ACES output pass
+    this.composer.render();
 
     // Render radar & update HUD
     if (this.phase === 'playing') {
