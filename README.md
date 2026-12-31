@@ -45,4 +45,5 @@ Push to the `main` branch. The included workflow [`.github/workflows/deploy.yml`
 
 ## Asset Credits
 - **3D Car Model (`assets/models/ferrari.glb`)**: Ferrari 458 Italia by *vicent091036* (CC BY 4.0), sourced from the official Three.js examples repository.
+- **Truck and trailer exterior (`src/truck.js`)**: original procedural meshes and textures, with a curved cab, PBR materials, ribbed trailer panels, and animated wheels. No third-party vehicle model is required.
 - **360° HDRIs & PBR Ground Textures (`assets/env/`, `assets/textures/`)**: `parking_garage`, `kloofendal_48d_partly_cloudy_puresky`, `asphalt_02`, and `concrete_floor_worn_001` from [Poly Haven](https://polyhaven.com/) (CC0 Public Domain).

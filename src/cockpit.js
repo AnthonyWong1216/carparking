@@ -807,12 +807,16 @@ export class CockpitRig {
     this.interiorGroup.visible = this.cameraMode !== 'hood' && !outsideTruck;
 
     if (outsideTruck) {
-      const pos = new THREE.Vector3(this.cameraMode === 'hood' ? 9 : -9, 9, 13);
-      pos.applyAxisAngle(THREE.Object3D.DEFAULT_UP, vehicle.theta).add(new THREE.Vector3(vehicle.x, 0, vehicle.z));
+      const heading = vehicle.theta;
+      const pos = new THREE.Vector3(this.cameraMode === 'hood' ? 10 : -10, 6.7, 8.2);
+      pos.applyAxisAngle(THREE.Object3D.DEFAULT_UP, heading).add(new THREE.Vector3(vehicle.x, 0, vehicle.z));
       this.camera.position.lerp(pos, Math.min(1, dt * 14));
-      this.camera.lookAt(vehicle.x, 1.5, vehicle.z);
-      this.camera.fov = 72;
-      this.camera.updateProjectionMatrix();
+      this.camera.lookAt(vehicle.x + Math.sin(vehicle.trailer.theta) * 1.7, 1.4,
+        vehicle.z + Math.cos(vehicle.trailer.theta) * 1.7);
+      if (this.camera.fov !== 63) {
+        this.camera.fov = 63;
+        this.camera.updateProjectionMatrix();
+      }
       this._snapCameraNext = true;
       return;
     }
